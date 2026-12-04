@@ -312,14 +312,14 @@ async function shrink(file: File, target: number, job: Job): Promise<File> {
     return new File([out.blob], `${base}.${out.ext}`, { type: out.mime, lastModified: Date.now() });
 }
 
-// Another floating card in the same corner: StreamIdler's call widget.
-const NEIGHBOURS = ".vc-stf-call-widget";
+// Other floating cards in the same corner: StreamIdler's "Adding streaming time" box and its call widget.
+const NEIGHBOURS = ".vc-ast-job, .vc-stf-call-widget";
 const PANEL_GAP = 12;
 const MIN_PANEL = 120;
 
 // Moves the panel left of a card it would cover. With no room on the left it stops short of a card that sits higher
-// up, or goes above one near the bottom (the call widget). That card never moves because of this panel, so the two
-// can't keep pushing each other around.
+// up (StreamIdler's job box is at the top of the chat), or goes above one near the bottom (the call widget).
+// Those cards never move because of this panel, so the two can't keep pushing each other around.
 function clearOfNeighbours(right: number, bottom: number, leftLimit: number, topLimit: number) {
     const panel = host?.firstElementChild as HTMLElement | null;
     let cap = Infinity;
