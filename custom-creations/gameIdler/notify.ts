@@ -9,7 +9,7 @@ import { Logger } from "@utils/Logger";
 import type { ToastData } from "@vencord/discord-types";
 import { filters, find } from "@webpack";
 
-const logger = new Logger("GameTimeSpoof");
+const logger = new Logger("GameIdler");
 
 // Equicord's showToast never throws when its lookup breaks, it only logs, so a lost toast looks like a shown one.
 // Looking Discord's toast function up here means a missing one falls back to a notification instead of vanishing.
@@ -47,7 +47,8 @@ const TOAST_FITS = 50;
 
 const COLORS = { default: undefined, success: "var(--status-positive)", critical: "var(--status-danger)" };
 
-export function notify(text: string, variant: keyof typeof COLORS = "default", title = "GameTimeSpoof") {
-    if (text.length <= TOAST_FITS && toast({ text, variant })) return;
-    showNotification({ title, body: text, color: COLORS[variant] });
+// Permanent messages stay until closed, for news the user must not miss.
+export function notify(text: string, variant: keyof typeof COLORS = "default", title = "GameIdler", permanent = false) {
+    if (!permanent && text.length <= TOAST_FITS && toast({ text, variant })) return;
+    showNotification({ title, body: text, color: COLORS[variant], permanent });
 }
