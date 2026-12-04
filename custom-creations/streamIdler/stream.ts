@@ -16,14 +16,13 @@ import { findByCodeLazy, findByPropsLazy, findStoreLazy } from "@webpack";
 import { AuthenticationStore, ChannelStore, FluxDispatcher, GuildStore, PermissionStore, SelectedChannelStore, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { changeStreamProfile, settings } from ".";
-import { restUntil } from "./addTime/scheduler";
 import { formatTime } from "./CallWidget";
 import { currentUserId, FARM_SOURCE, type FarmGame, type GoLiveSettings, profileFor, type StreamProfile, updateProfileFor } from "./profile";
 import { BROKEN_TEXT, onSecondStatus, RESTART_TEXT, type SecondStatus, secondStatus } from "./secondAccount";
 import { toast } from "./toast";
 import { expectReports, onReport, reportMissing, trackingProblem, trackingState, watchReportsFrom } from "./tracking";
 
-const logger = new Logger("StreamTimeFarmer");
+const logger = new Logger("StreamIdler");
 
 // Discord only counts Streaming badge time while someone else in the call is watching the stream. One account
 // streams, the other (a second Discord, or the hidden window in secondAccount.ts) watches, and both sides keep
@@ -59,7 +58,7 @@ const closeStream: (streamKey: string, canShowFeedback?: boolean) => void = find
 // Discord's own "is this voice channel full for me" check, the one that decides whether joining opens the full window.
 const DesktopSources: { getDesktopSourceFromPid(pid: number): string | null; } = findByPropsLazy("getDesktopSourceFromPid", "getPidFromDesktopSource");
 const AVErrorStore: { getActiveErrors(): Map<string, AVError> | null; } = findStoreLazy("AVErrorStore");
-const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamTimeFarmer as PluginNative<typeof import("./native")> : null;
+const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamIdler as PluginNative<typeof import("./native")> : null;
 const isChannelFull: (channel: Channel, voiceStates: typeof VoiceStateStore, guilds: typeof GuildStore) => boolean = findByCodeLazy("maxStageVideoChannelUsers", "userLimit");
 
 export type StreamPhase = "off" | "setup" | "joining" | "starting" | "waiting" | "counting" | "watching";
@@ -130,7 +129,7 @@ const FARM_FAILS_MAX = 3;
 // Discord pieces missing after one of its updates are looked for again this often, in case they load late.
 const FINDS_RECHECK_MS = 5 * 60_000;
 const OFFLINE_TEXT = "Offline. The farm picks up again when the internet is back.";
-const FARM_TITLE = "Stream farm (StreamTimeFarmer)";
+const FARM_TITLE = "Stream farm (StreamIdler)";
 // The farm window is a Windows program started by Discord's desktop app. Where it can't run, a DM call streams the
 // screen instead and a server channel streams nothing (see farmOrFallback).
 export const canUseFarmWindow = () => Native != null && navigator.userAgent.includes("Windows");
@@ -168,9 +167,6 @@ let liveSince = 0;
 // The farm's last stream, so it isn't taken for the user's own after a short gap in Discord's list of streams.
 let lastStartedKey = "";
 let lostStreamAt = 0;
-// Whether the last Go Live the farm started showed its own window, and when a stream it started last ended.
-let startedOwnWindow = true;
-let ownEndedAt = 0;
 let watchedKey = "";
 // The account this run belongs to, so its settings stay with it even if the user switches accounts mid-run.
 let owner = "";
@@ -222,9 +218,6 @@ let farmRetryAt = 0;
 let fallbackNote = "";
 // Since when the streamer hasn't counted any time (0 while it counts), and whether that outage got its toast.
 let notCountingSince = 0;
-// Part Time Streaming is waiting for the next send.
-let resting = false;
-let restClosed = false;
 let downToastShown = false;
 let unsavedDown = 0;
 let secondSlowSince = 0;
@@ -610,7 +603,7 @@ async function farmOrFallback(): Promise<CaptureSource | null> {
         } finally {
             if (farmOpeningFor === myRun) farmOpeningFor = -1;
         }
-        if (myRun !== run || restUntil(Date.now())) return null;
+        if (myRun !== run) return null;
         if (source) {
             farmFails = farmRetryAt = 0;
             fallbackNote = "";
@@ -689,8 +682,6 @@ async function goLive(now: number, where: Target) {
     };
     const source = await pickSource();
     if (myRun !== run) return;
-    // A rest began while the source was being found.
-    if (restUntil(Date.now())) return flatWait();
     if (!source) {
         flatWait();
         const wanted = prof().source.trim().toLowerCase();
@@ -722,24 +713,12 @@ async function goLive(now: number, where: Target) {
         // The farm stopped while Go Live was starting, so its teardown couldn't end this stream yet, and starting it
         // set the farm's quality after the user's was already put back. The stream key is the same for every stream in
         // the call, so once a newer start (after a source change) has begun, the stream is that one's and stays.
-        if (ok && myStart === starts) {
-            stopStream(key, false);
-            ownEndedAt = Date.now();
-        }
-        if (!isFarmGoLive(before)) applyGoLive(before);
-        return;
-    }
-    if (restUntil(Date.now())) {
-        if (ok) {
-            stopStream(key, false);
-            ownEndedAt = Date.now();
-        }
+        if (ok && myStart === starts) stopStream(key, false);
         if (!isFarmGoLive(before)) applyGoLive(before);
         return;
     }
     if (ok) {
         startedKey = lastStartedKey = key;
-        startedOwnWindow = isFarmSource() && !fallbackNote;
         lastWindow = source.id.startsWith("window:") ? { source: prof().source.trim().toLowerCase(), handle: source.id.split(":")[1] } : null;
         liveSince = Date.now();
         watchedSinceReport = 0;
@@ -806,7 +785,6 @@ function restartLive(stream: AppStream, now: number, why: string, failure = fals
     forgetStreamErrors("sender", stream.ownerId);
     logger.info("Restarting Go Live:", why);
     stopStream(streamKey(stream), false);
-    if (startedKey) ownEndedAt = now;
     startedKey = "";
     lastStart = 0;
     liveError = `${why} Restarting Go Live...`;
@@ -817,44 +795,15 @@ function restartLive(stream: AppStream, now: number, why: string, failure = fals
 const isLive = (stream: AppStream | null, channelId: string): stream is AppStream =>
     stream != null && stream.channelId === channelId && stream.state !== "FAILED" && stream.state !== "ENDED";
 
-// Whether what the farm streams right now is its own window, not the screen it falls
-// back to, a window the user picked, or a Go Live the user started themselves.
-export function streamingOwnWindow() {
-    if (!canUseFarmWindow() || !isFarmSource() || fallbackNote || !startedOwnWindow) return false;
-    return streamingFarmStream();
-}
-
-// Whether what's live is a Go Live the farm started itself, whatever it shows: not one the user started themselves.
-export function streamingFarmStream() {
-    try {
-        const stream = ApplicationStreamingStore.getCurrentUserActiveStream();
-        // A stream of the farm's that was just ended can stay listed for a moment.
-        const users = stream != null && stream.state !== "FAILED" && stream.state !== "ENDED" && streamKey(stream) !== startedKey
-            && Date.now() - ownEndedAt > 3 * TICK_MS;
-        return !users;
-    } catch {
-        return false;
-    }
-}
-
-// When a stream the farm started itself last ended (0 if none has).
-export const ownStreamEndedAt = () => ownEndedAt;
-
-// Ends the Go Live this run started, if it's still the one that's live.
+// Ends the Go Live this run started, if it's still the one that's live. Already gone means leaving the call ended it.
 function endOwnStream() {
     if (!startedKey) return;
     const own = ApplicationStreamingStore.getCurrentUserActiveStream();
-    // Already gone: leaving the call ended it, which is noted the same as ending it here.
-    if (!own) {
-        ownEndedAt = Date.now();
-        return;
-    }
-    if (streamKey(own) !== startedKey) return;
+    if (!own || streamKey(own) !== startedKey) return;
     // A stream that was counting sends its report as it ends, so one is expected. Not offline or while logging out,
     // where it may not get out at all.
     if (status.phase === "counting" && watchedSinceReport > 0 && !loggingOut && !offline()) expectReports(true);
     stopStream(startedKey, false);
-    ownEndedAt = Date.now();
 }
 
 function count(elapsed: number) {
@@ -874,7 +823,7 @@ export function notCountingFor(): number | null {
 
 // Runs after every streamer tick: a tick that didn't count starts (or continues) an outage.
 function noteDowntime(now: number, elapsed: number) {
-    if (status.phase === "counting" || resting) return;
+    if (status.phase === "counting") return;
     notCountingSince ||= now;
     unsavedDown += elapsed;
     save();
@@ -910,10 +859,6 @@ export function nextReportMs() {
 }
 
 function streamerTick(now: number, elapsed: number) {
-    // Known before any early return (offline, rejoining the call), so time spent resting is never counted as downtime.
-    const wakeAt = restUntil(now);
-    resting = wakeAt > 0;
-    if (resting) notCountingSince = 0;
     const where = target(now);
     if (typeof where === "string") return setStatus("setup", where);
     // Every start and restart fails while offline, which would only look like Discord's error 2012. Failures from
@@ -929,7 +874,7 @@ function streamerTick(now: number, elapsed: number) {
         const left = ApplicationStreamingStore.getCurrentUserActiveStream();
         if (startedKey && (!left || streamKey(left) !== startedKey)) {
             startedKey = "";
-            lostStreamAt = ownEndedAt = now;
+            lostStreamAt = now;
         }
         // Taken over on another device (the phone) after the leave: the user's, not something to take back.
         if (droppedWhy && inCall && onOtherDevice(me, where.id)) {
@@ -954,26 +899,7 @@ function streamerTick(now: number, elapsed: number) {
     aloneSince = others ? 0 : aloneSince || now;
 
     const stream = ApplicationStreamingStore.getCurrentUserActiveStream();
-    // Part Time Streaming between sends: the call stays, the farm's own stream (if any) is ended and its window closed.
-    if (wakeAt) {
-        // A farm stream that dropped out of Discord's list for a moment and came back is still the farm's.
-        if (!startedKey && stream && isLive(stream, where.id) && streamKey(stream) === lastStartedKey && now - lostStreamAt < LOST_STREAM_MS) startedKey = lastStartedKey;
-        if (startedKey && stream && streamKey(stream) === startedKey) endOwnStream();
-        startedKey = "";
-        watchedSinceReport = liveSince = 0;
-        liveError = "";
-        // Closed on the first rest tick (the window can be from before a reload, which farmPid doesn't know) and again
-        // whenever one shows up, such as from a Go Live that was already starting.
-        if (!restClosed || farmPid) closeFarmWindow();
-        restClosed = true;
-        // Every wake gives the farm window a fresh try, even after it fell back to the screen.
-        farmFails = farmRetryAt = 0;
-        fallbackNote = "";
-        downToastShown = false;
-        const at = new Date(wakeAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-        return setStatus("waiting", `Part Time Streaming: resting until ${at}, then going live for the next send.`);
-    }
-    restClosed = false;
+    // A farm stream that dropped out of Discord's list for a moment and came back is still the farm's.
     if (!startedKey && stream && isLive(stream, where.id) && streamKey(stream) === lastStartedKey && now - lostStreamAt < LOST_STREAM_MS) {
         startedKey = lastStartedKey;
         liveSince ||= now;
@@ -990,7 +916,7 @@ function streamerTick(now: number, elapsed: number) {
         // Kept while the farm's own stream is failed, so it can still be restarted once the wait between restarts is over.
         if (!failed && startedKey) {
             startedKey = "";
-            lostStreamAt = ownEndedAt = now;
+            lostStreamAt = now;
         }
         // Go Live can't start before the call itself is connected, and a try made too early would only hold up the next.
         if (VOICE_NOT_READY.has(voiceState)) {
@@ -1427,7 +1353,6 @@ function teardown() {
     setProf({ joinedCall: "" });
     startedKey = watchedKey = lastStartedKey = "";
     watchedSinceReport = liveSince = 0;
-    resting = restClosed = false;
     undeafen();
     closeFarmWindow();
 }
@@ -1462,7 +1387,6 @@ export function startStreamFarm() {
     farmOpeningFor = -1;
     gatewayClosed = false;
     dmFailed = false;
-    startedOwnWindow = true;
     voiceState = "";
     downToastShown = false;
     missingFind = null;
