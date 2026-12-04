@@ -12,8 +12,10 @@ const SuperProperties: { getSuperProperties(): Record<string, unknown>; } = find
 export interface ReportedGame {
     id: string;
     name: string;
-    processName: string;
+    // Shaped like Discord's own game_executable: the last two parts of the lowercased path.
+    executable: string;
     fingerprint?: string;
+    detectionEnabled?: boolean;
 }
 
 const MAX_SESSION_MS = 24 * 60 * 60_000;
@@ -23,9 +25,12 @@ let token: { userId: string; value: string; } | null = null;
 let sequence = 0;
 const fallbackIds = { client_heartbeat_session_id: crypto.randomUUID(), launch_signature: crypto.randomUUID() };
 
-async function getAnalyticsToken() {
-    const userId = UserStore.getCurrentUser()?.id ?? "";
+// A report for an account that is no longer logged in can only go out with that account's cached token.
+async function getAnalyticsToken(asUser?: string) {
+    const current = UserStore.getCurrentUser()?.id ?? "";
+    const userId = asUser ?? current;
     if (token?.userId === userId) return token.value;
+    if (userId !== current) throw new Error("No report token left for the previous account");
     const { body } = await RestAPI.get({ url: "/users/@me", query: { with_analytics_token: true } });
     token = { userId, value: body.analytics_token as string };
     return token.value;
@@ -39,7 +44,7 @@ function sessionIds() {
     };
 }
 
-function heartbeat(game: ReportedGame, durationMs: number, sessionId: string, initial: boolean, at: number, sentAt: number) {
+function heartbeat(game: ReportedGame, durationMs: number, sessionId: string, initial: boolean, final: boolean, at: number, sentAt: number) {
     return {
         type: "running_game_heartbeat",
         properties: {
@@ -49,10 +54,10 @@ function heartbeat(game: ReportedGame, durationMs: number, sessionId: string, in
             game_id: game.id,
             game_name: game.name,
             game_metadata: null,
-            game_executable: game.processName,
-            game_detection_enabled: true,
+            game_executable: game.executable,
+            game_detection_enabled: game.detectionEnabled ?? true,
             initial_heartbeat: initial,
-            final_heartbeat: !initial,
+            final_heartbeat: final,
             game_session_id: sessionId,
             duration_tracked_ms: durationMs,
             rtc_connection_id: null,
@@ -87,8 +92,8 @@ function launch(game: ReportedGame, at: number, sentAt: number) {
             activity_status_enabled: true,
             activity_status_shared_guilds: [],
             current_user_status: "online",
-            game_detection_enabled: true,
-            executable_path: game.processName,
+            game_detection_enabled: game.detectionEnabled ?? true,
+            executable_path: game.executable,
             voice_channel_id: null,
             voice_channel_type: null,
             voice_channel_bitrate: null,
@@ -110,18 +115,29 @@ function launch(game: ReportedGame, at: number, sentAt: number) {
 function session(game: ReportedGame, durationMs: number, end: number, sentAt: number) {
     const sessionId = crypto.randomUUID();
     const start = end - durationMs;
-    return [heartbeat(game, 0, sessionId, true, start, sentAt), launch(game, start, sentAt), heartbeat(game, durationMs, sessionId, false, end, sentAt)];
+    return [
+        heartbeat(game, 0, sessionId, true, false, start, sentAt),
+        launch(game, start, sentAt),
+        heartbeat(game, durationMs, sessionId, false, true, end, sentAt)
+    ];
 }
 
 // Tracking blockers that swallow the request hand back nothing, or a fake failure, instead of Discord's answer.
-async function send(events: unknown[]) {
-    const res = await RestAPI.post({ url: "/science", body: { token: await getAnalyticsToken(), events } });
-    if (!res?.ok) throw Object.assign(new Error("Discord did not receive the play time"), { status: res?.status, blocked: res?.status == null });
+async function send(events: unknown[], asUser?: string) {
+    const res = await RestAPI.post({ url: "/science", body: { token: await getAnalyticsToken(asUser), events } });
+    if (!res?.ok) throw Object.assign(new Error("Discord did not receive the report"), { status: res?.status, blocked: res?.status == null });
 }
 
-export async function reportPlaytime(game: ReportedGame, durationMs: number) {
+// Live reports shaped like Discord's own RunningGameHeartbeatManager: one session id for the whole run, an opening
+// beat with the launch, then beats carrying only the real time since the previous one.
+export async function beginSession(game: ReportedGame, sessionId: string) {
     const now = Date.now();
-    await send(session(game, Math.min(durationMs, MAX_SESSION_MS), now, now));
+    await send([heartbeat(game, 0, sessionId, true, false, now, now), launch(game, now, now)]);
+}
+
+export async function continueSession(game: ReportedGame, sessionId: string, durationMs: number, final: boolean, asUser?: string) {
+    const now = Date.now();
+    await send([heartbeat(game, durationMs, sessionId, false, final, now, now)], asUser);
 }
 
 export interface CreditPlan {
@@ -176,6 +192,8 @@ export interface CreditProgress {
 }
 
 export async function creditPlaytime(plan: CreditPlan, signal: AbortSignal, onProgress?: (progress: CreditProgress) => void) {
+    // Bound to the account that started the run, so a switch mid-run can't credit the other account.
+    const owner = UserStore.getCurrentUser()?.id;
     let sent = 0;
     let failures = 0;
     let busyMs = 0;
@@ -191,7 +209,7 @@ export async function creditPlaytime(plan: CreditPlan, signal: AbortSignal, onPr
         const batch = Array.from({ length: Math.min(SESSIONS_PER_REQUEST, plan.length - sent) }, (_, i) => plan.at(sent + i));
         try {
             const sentAt = Date.now();
-            await send(batch.flatMap(p => session(p.game, p.durationMs, p.end, sentAt)));
+            await send(batch.flatMap(p => session(p.game, p.durationMs, p.end, sentAt)), owner);
         } catch (e: any) {
             if (signal.aborted) break;
             if (e?.blocked) throw new CreditError(sent, plan.length, e);
