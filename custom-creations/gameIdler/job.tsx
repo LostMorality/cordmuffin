@@ -12,19 +12,16 @@ import { createRoot, useEffect, useState } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 import { BadgeKind, BadgeProgress, getPending, recordCredit } from "./badges";
-import { logRun, RunKind, RunStatus, TestPart } from "./runLog";
+import { logRun, RunStatus } from "./runLog";
 import { CreditError, CreditPlan, creditPlaytime, CreditProgress } from "./science";
 
 const cl = classNameFactory("vc-gts-");
-const logger = new Logger("GameTimeSpoof");
+const logger = new Logger("GameIdler");
 
 export interface CreditJob {
     plan: CreditPlan;
     played: Set<string> | null;
     badges: Partial<Record<BadgeKind, BadgeProgress>> | null;
-    kind?: RunKind;
-    parts?: TestPart[];
-    spoofing?: boolean;
     describe(sent: number): string;
     progressText(p: CreditProgress): string;
     doneText(): string;
@@ -77,7 +74,7 @@ function logSent(job: CreditJob, sent: number, startedAt: number, status: RunSta
     try {
         if (job.badges) waitingHours = Math.floor(getPending(job.badges).hours);
     } catch (e) {
-        logger.error("Couldn't read the waiting play time", e);
+        logger.error("Couldn't read what's still waiting", e);
     }
     try {
         tally(job, sent);
@@ -86,7 +83,7 @@ function logSent(job: CreditJob, sent: number, startedAt: number, status: RunSta
     }
     try {
         logRun({
-            kind: job.kind ?? "add",
+            kind: "add",
             startedAt,
             plan: job.plan,
             sent,
@@ -94,26 +91,20 @@ function logSent(job: CreditJob, sent: number, startedAt: number, status: RunSta
             baseHours: job.badges?.time?.current ?? null,
             baseGames: job.badges?.variety?.current ?? null,
             waitingHours,
-            spoofing: job.spoofing ?? null,
             status,
-            httpStatus,
-            parts: job.parts ?? null
+            httpStatus
         });
     } catch (e) {
         logger.error("Couldn't save the run log entry", e);
     }
 }
 
+// Discord no longer counts added hours, so only the new games are tracked as waiting.
 function tally(job: CreditJob, sent: number) {
-    let ms = 0;
     const games = new Set<string>();
-    for (let i = 0; i < sent; i++) {
-        const session = job.plan.at(i);
-        ms += session.durationMs;
-        games.add(session.game.id);
-    }
+    for (let i = 0; i < sent; i++) games.add(job.plan.at(i).game.id);
     const fresh = job.played ? [...games].filter(id => !job.played!.has(id)).length : 0;
-    recordCredit(ms / 3_600_000, fresh, job.badges);
+    recordCredit(0, fresh, job.badges);
 }
 
 function finish(result: JobResult) {
@@ -145,23 +136,23 @@ export async function startCredit(job: CreditJob) {
         logSent(job, sent, startedAt, stopped ? "stopped" : "done");
         result = stopped
             ? { kind: "stopped", title: "Stopped", text: sent ? `${job.describe(sent)} were sent and still count.` : "Nothing was sent yet." }
-            : { kind: "success", title: "Play time added", text: job.doneText() };
+            : { kind: "success", title: "Games added", text: job.doneText() };
     } catch (e) {
-        logger.error("Adding play time failed", e);
+        logger.error("Adding games failed", e);
         const sent = e instanceof CreditError ? e.sent : 0;
         const status = e instanceof CreditError ? (e.cause as { status?: number; } | undefined)?.status : undefined;
         logSent(job, sent, startedAt, e instanceof CreditError && !status ? "no answer" : "failed", status ?? null);
         const reason = status ? ` (Discord answered ${status})` : "";
         result = {
             kind: "failed",
-            title: sent ? "Only part of the play time was added" : "Couldn't add the play time",
+            title: sent ? "Only some games were added" : "Couldn't add the games",
             text: !(e instanceof CreditError)
-                ? "Something went wrong in GameTimeSpoof before the play time could be sent. Details are in the console (Ctrl+Shift+I)."
+                ? "Something went wrong in GameIdler before the games could be sent. Details are in the console (Ctrl+Shift+I)."
                 : !status
-                    ? `The play time never reached Discord${sent ? ` after ${job.describe(sent)} were sent (those still count)` : ""}. Check your internet, and turn off anything that blocks Discord's tracking, like a DoNotTrack plugin, an ad blocker or a Pi-hole.`
+                    ? `The games never reached Discord${sent ? ` after ${job.describe(sent)} were sent (those still count)` : ""}. Check your internet, and turn off anything that blocks Discord's tracking, like a DoNotTrack plugin, an ad blocker or a Pi-hole.`
                     : sent
-                        ? `Discord stopped accepting play time after ${job.describe(sent)}${reason}. The ones sent still count, so don't run the same thing again right away.`
-                        : `Discord didn't accept the play time${reason}. Try again in a bit.`
+                        ? `Discord stopped accepting games after ${job.describe(sent)}${reason}. The ones sent still count, so don't run the same thing again right away.`
+                        : `Discord didn't accept the games${reason}. Try again in a bit.`
         };
     } finally {
         if (controller === abort) controller = null;
@@ -207,7 +198,7 @@ function ProgressCard() {
     return (
         <div className={cl("job", small && "job-small")} role="status">
             <div className={cl("job-head", "job-head-toggle")} onClick={() => setSmall(s => !s)} title={small ? "Show details" : "Make smaller"}>
-                <span className={cl("job-title")}>{small ? `Adding play time · ${percent}%` : "Adding play time"}</span>
+                <span className={cl("job-title")}>{small ? `Adding games · ${percent}%` : "Adding games"}</span>
                 <span className={cl("job-toggle")}>{small ? "▴" : "▾"}</span>
             </div>
             <div className={cl("job-bar")}>
