@@ -9,7 +9,7 @@ import { Logger } from "@utils/Logger";
 import type { ToastData } from "@vencord/discord-types";
 import { findByCodeLazy } from "@webpack";
 
-const logger = new Logger("StreamTimeFarmer");
+const logger = new Logger("StreamIdler");
 
 // Equicord's own showToast never fails: when it can't find Discord's toasts it only writes the text to the console.
 // So Discord's toast function is looked up here directly, by two of its tells, and a toast that can't be shown
@@ -21,8 +21,9 @@ const toasters: ((options: ToastData) => void)[] = [
 
 export const NOTICE_COLORS = { default: undefined, success: "var(--status-positive)", critical: "var(--status-danger)" };
 
-export function showNotice(text: string, variant: keyof typeof NOTICE_COLORS = "default", title = "StreamTimeFarmer") {
-    showNotification({ title, body: text, color: NOTICE_COLORS[variant] })
+// Permanent notices stay until closed, for news the user must not miss while Discord is still starting.
+export function showNotice(text: string, variant: keyof typeof NOTICE_COLORS = "default", title = "StreamIdler", permanent = false) {
+    showNotification({ title, body: text, color: NOTICE_COLORS[variant], permanent })
         .catch(e => logger.warn("Couldn't show a notification:", text, e));
 }
 
