@@ -2,6 +2,38 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2026-12-04
+
+### New plugins
+- GameTimeSpoof is now GameIdler and StreamTimeFarmer is now StreamIdler. Updating moves you over by itself, with your settings and second-account login kept. Around November 19 to 23, Discord stopped counting added play and stream time, so both now only count time that really passes.
+
+### Game Browser
+- Renamed to GameIdler. **Spoof** is now **Idle**: the game shows as running and Discord itself counts its Game Time, one hour for one hour, while Discord stays open.
+- **Add Time** is gone. Discord no longer counts added, backdated or stretched play time; on real test accounts, 57 claimed hours added nothing.
+- In its place, **Add to Variety**, **Add All to Variety** and **Add Random Games** add each game with one short 15-minute session. That still puts new games on Game Variety, but adds no Game Time hours.
+- **Test Session Lengths** is gone, since Discord's answer is now known.
+- The badge tracker only counts waiting games now. Hours that old Add Time runs left waiting are dropped, since they won't count.
+- The badge tracker ignores a badge number that jumps further than it could in a day, until the next look shows it again.
+- **Copy Report** now says who reports your idled games (Discord or GameIdler) and when waiting games should be counted. Old Add Time runs are marked as such.
+- Idled games are now reported by Discord itself, like a game you really run. Only while NoTrack blocks Discord's own reports does GameIdler send them, for idled and real games, as they run and the way Discord does it.
+- An old GameTimeSpoof folder left next to GameIdler is switched off, and a notice tells you to delete it.
+
+### StreamIdler
+- Renamed from StreamTimeFarmer. The stream farm works the same: your second account watches a real Go Live, and Discord counts the time as it happens.
+- **Add Streaming Time** is gone, along with **Part Time Streaming** and **Add Time Any Source**. Discord no longer counts added or inflated stream time, so they could only waste a run.
+- Anything a job left behind is cleaned up by itself. If a job was still running, the farm goes back to how it was set before that job.
+- An old StreamTimeFarmer folder left next to StreamIdler is switched off, and a notice tells you to delete it.
+
+### PluginPresets
+- Presets saved before the rename list GameTimeSpoof or StreamTimeFarmer as not installed, and applying one turns GameIdler or StreamIdler off. Apply it, turn the new ones on, then save it again under the same name.
+
+### CordmuffinUpdater
+- Older changelog lines about GameTimeSpoof and StreamTimeFarmer still show for people who have GameIdler or StreamIdler.
+
+### Installer
+- Swaps the old gameTimeSpoof and streamTimeFarmer folders for gameIdler and streamIdler, in the build and in your **Plugins Go Here** folder. The old folder from **Plugins Go Here** is backed up to `%LOCALAPPDATA%\Cordmuffin\plugin-backups` first.
+- Copying plugin folders by hand? Delete the old gameTimeSpoof and streamTimeFarmer folders, then copy in the new ones.
+
 ## 2026-11-23
 
 ### Game Browser
