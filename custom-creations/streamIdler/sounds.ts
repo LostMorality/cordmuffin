@@ -10,7 +10,7 @@ import { findByPropsLazy } from "@webpack";
 import { settings } from ".";
 import { farmJustRan } from "./stream";
 
-const logger = new Logger("StreamTimeFarmer");
+const logger = new Logger("StreamIdler");
 
 const SoundModule: { WebAudioSound: { prototype: Record<string, (...args: any[]) => any>; }; } = findByPropsLazy("WebAudioSound");
 
