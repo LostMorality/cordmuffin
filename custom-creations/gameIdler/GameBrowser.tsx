@@ -14,14 +14,13 @@ import { extractAndLoadChunks, findByPropsLazy } from "@webpack";
 import { Modal, openModal, RunningGameStore, Select, TextInput, useEffect, useMemo, useRef, useState } from "@webpack/common";
 
 import { DetectableApp, isSpoofing, loadDetectable, settings, stopRotation } from ".";
-import { openAddTime } from "./AddTime";
+import { openAddGames } from "./AddTime";
 import { Conflicts } from "./conflicts";
 import { notify } from "./notify";
 import { openReport } from "./report";
-import { openSessionTest } from "./SessionTest";
 
 const cl = classNameFactory("vc-gts-");
-const logger = new Logger("GameTimeSpoof");
+const logger = new Logger("GameIdler");
 const GameProfileActions: { openGameProfileModal(options: { gameId: string; gameProfileModalChecks: { shouldOpenGameProfile: boolean; gameId: string; }; source: string; }): void; } = findByPropsLazy("openGameProfileModal");
 const PAGE_SIZE = 60;
 
@@ -129,7 +128,7 @@ function GameCard({ app, spoofing, favorite }: { app: DetectableApp; spoofing: b
                 >
                     <StarIcon filled={favorite} />
                 </button>
-                {spoofing && <div className={cl("badge")}>Playing</div>}
+                {spoofing && <div className={cl("badge")}>Idling</div>}
             </div>
             <div className={cl("name")} title={app.name}>{app.name}</div>
             <div className={cl("themes")}>{app.themes.slice(0, 2).join(" · ") || " "}</div>
@@ -139,10 +138,10 @@ function GameCard({ app, spoofing, favorite }: { app: DetectableApp; spoofing: b
                 className={cl("spoof")}
                 onClick={() => spoofing ? stopSpoof(app) : spoof(app)}
             >
-                {spoofing ? "Stop" : "Spoof"}
+                {spoofing ? "Stop" : "Idle"}
             </Button>
-            <Button size="small" variant="secondary" className={cl("spoof")} onClick={() => openAddTime([app], app.name)}>
-                Add Time
+            <Button size="small" variant="secondary" className={cl("spoof")} onClick={() => openAddGames([app], app.name)}>
+                Add to Variety
             </Button>
         </div>
     );
@@ -233,18 +232,15 @@ function GameBrowser({ modalProps }: { modalProps: RenderModalProps; }) {
                 </div>
                 <div className={cl("tabs")}>
                     {apps && (
-                        <Button size="small" variant="positive" onClick={() => openAddTime([], "random games", apps)}>
+                        <Button size="small" variant="positive" onClick={() => openAddGames([], "random games", apps)}>
                             Add Random Games
                         </Button>
                     )}
                     {tab === "favorites" && favoriteSet.size > 0 && apps && (
-                        <Button size="small" variant="positive" onClick={() => openAddTime(apps.filter(a => favoriteSet.has(a.id)), "your favorites")}>
-                            Add Time to All
+                        <Button size="small" variant="positive" onClick={() => openAddGames(apps.filter(a => favoriteSet.has(a.id)), "your favorites")}>
+                            Add All to Variety
                         </Button>
                     )}
-                    <Button size="small" variant="secondary" onClick={openSessionTest}>
-                        Test Session Lengths
-                    </Button>
                     <Button size="small" variant="secondary" onClick={openReport}>
                         Copy Report
                     </Button>
