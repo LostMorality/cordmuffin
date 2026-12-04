@@ -60,8 +60,8 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 
 | Plugin | What it does |
 |---|---|
-| [Game Browser](#game-browser-gametimespoof) (GameTimeSpoof) ⚠ | Makes Discord think you're playing any detectable game. Your Game Time and Game Variety badges keep counting. |
-| [StreamTimeFarmer](#streamtimefarmer) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window. **Add Streaming Time** adds up to 12 hours each hour. |
+| [Game Browser](#game-browser-gameidler) (GameIdler) ⚠ | Idles any detectable game, so Discord shows it as running and your Game Time badge counts in real time. Adds new games to Game Variety. |
+| [StreamIdler](#streamidler) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window, an hour for each hour watched. |
 | [QuestRunner](#questrunner) ⚠ | Does your Discord quests for you. You just come back to claim the reward. |
 | [PlatformSpoofer+](#platformspoofer) ⚠ | Choose whether people see you on phone, console, VR headset, web or desktop. |
 
@@ -668,6 +668,7 @@ Save which plugins are on, plus their settings, as a named preset. Then switch b
 - After applying, pick **Restart Now** or restart later.
 - A plugin that fails to start is left off and listed.
 - **Rename** and **Delete** only change the saved preset, never your plugins.
+- GameTimeSpoof and StreamTimeFarmer are now called GameIdler and StreamIdler. A preset saved before that lists the old names as not installed, and applying it turns the new ones off. Apply it, turn the new ones on, then save it again under the same name.
 
 </details>
 
@@ -1130,66 +1131,70 @@ A new version starts after Discord reloads. If it won't start, the plugin goes b
 
 ---
 
-### Game Browser (GameTimeSpoof)
+### Game Browser (GameIdler)
 
-`gameTimeSpoof` · Off by default
+`gameIdler` · Off by default
+
+Renamed from GameTimeSpoof (folder `gameTimeSpoof`) in December 2026.
 
 **Connects to:** discord.com and cdn.discordapp.com only. It never downloads or runs code from the internet.
 
-Makes Discord think you're playing any game it can detect. Your Game Time and Game Variety profile badges keep counting.
+Idles any game Discord can detect. Discord shows the game as running, just like when it's really open, so your Game Time badge counts while it idles, hour for hour. It can also add new games to your Game Variety badge.
 
 <img src="docs/game-browser.png" alt="The Game Browser" width="720">
+
+> [!NOTE]
+> **Discord changed how it counts play time.** Around November 19 to 23, 2026, Discord stopped counting added, backdated or stretched play time. On real test accounts, 57 claimed hours added nothing. Now only time that really passes while a game shows as running counts, one hour for one hour. That's why **Add Time** is gone.
 
 **What it does**
 - The controller button in Discord's top bar opens the Game Browser.
 - It lists all of Discord's detectable games, with cover art, search, genre filter, favorites and a **Detected** tab.
 - Click a cover to open that game's real Discord page.
-- **Spoof** switches to that game right away. The game you're spoofing always stays at the top.
-- **Stop** also turns rotation off, so the game doesn't come back on the next switch.
-- **Rotation** cycles through your favorites or random games (any game Discord can detect) on a timer.
+- **Idle** shows that game as running right away. The game you're idling always stays at the top.
+- **Stop** ends it and turns rotation off too, so the game doesn't come back on the next switch.
+- **Rotation** switches through your favorites or random games (any game Discord can detect) on a timer. Each game it idles counts toward Game Variety.
 - If no game is picked yet, rotation starts one right away.
-- **Add Time** and **Add Random Games** add play time to one game, all your favorites, or any number of random games (or all of them).
-- A badge tracker shows your real badge ranks and when your added time should be counted.
+- **Add to Variety**, **Add All to Variety** and **Add Random Games** put new games on your Game Variety badge without idling them.
+- A badge tracker shows your real badge ranks and when added games should be counted.
 - Real games count too, even when Equicord's NoTrack blocks Discord's own game reports.
-- Spoofed and real games are each counted once, whatever NoTrack is set to.
-- **Copy Report** and **Test Session Lengths** help when your badges don't move (see "When badges don't move" below).
+- Idled and real games are each counted once, whatever NoTrack is set to.
+- **Copy Report** helps when your badges don't move (see "When badges don't move" below).
 
 > [!IMPORTANT]
-> Turn on both "Use data" options in User Settings → Data & Privacy, or Discord ignores the play time and your badges won't move. Details under "What it needs" below.
+> Turn on both "Use data" options in User Settings → Data & Privacy, or Discord ignores your games and play time and your badges won't move. Details under "What it needs" below.
 
 > [!CAUTION]
-> Play-time reports are made-up analytics sent to Discord. That's against Discord's rules, so use it on an account you're fine risking.
+> Idling tells Discord a game is running when it isn't, and adding games sends Discord made-up play sessions. That's against Discord's rules, so use it on an account you're fine risking.
 
 <details>
 <summary><b>How to use it</b></summary>
 
-1. Turn on **GameTimeSpoof** in Discord (User Settings, then Plugins).
-2. Click the controller button and pick a game.
+1. Turn on **GameIdler** in Discord (User Settings, then Plugins).
+2. Click the controller button and press **Idle** on a game.
+3. Keep Discord open. Hours count while the game idles, and stop when you press **Stop** or close Discord.
 
-**Add Time**
-- It can stick to games you've never played, so each one counts toward Game Variety.
-- It works out the totals for you. Example: 2 games at 48 hours each shows "4 days (96 hours) in total".
-- It also shows how long sending will take.
-- It runs in the background. Once you click **Add Time**, the window closes.
-- A small progress box in the bottom-right corner shows how far along it is, with a **Stop** button.
-- Keep using Discord as normal. It sends at the same pace either way.
+**Adding games to Game Variety**
+- **Add to Variety** is on every game. **Add All to Variety** is on the **Favorites** tab and adds all your favorites. **Add Random Games** picks games for you.
+- Each game gets one short 15-minute session. That's enough to put it on Game Variety. It doesn't add Game Time hours.
+- **Only unplayed games** (on) skips games you've already played, since those don't raise Game Variety. A single game you've already played can't be added.
+- **Add Random Games** asks how many. Type a number, or press **All**.
+- It shows how long sending will take. Once you click **Add to Variety**, the window closes and it runs in the background.
+- A small progress box in the bottom-right corner shows how far along it is, with a **Stop** button. **Stop** keeps what was already added.
+- New games show up on the badge at Discord's next daily update.
 
-**Badge tracker** (inside **Add Time**)
+**Badge tracker** (inside the add window)
 - Your real Game Time and Game Variety rank, straight from Discord.
-- The time still waiting to be counted.
-- The rank you'll reach after the run, and how far the next rank is.
-- When your added time should be counted. This comes from your own account: the plugin learns when Discord's daily update runs for you instead of guessing.
+- The games still waiting to be counted.
+- The rank you'll reach after this run, and how far the next rank is.
+- When your added games should be counted. This comes from your own account: the plugin learns when Discord's daily update runs for you instead of guessing.
+- A badge number that jumps further than it could in a day is ignored until the next look shows the same number again, so one bad reading can't throw it off.
 
-<img src="docs/game-time-badges.png" alt="Add Play Time with the badge tracker (sample numbers)" width="320">
+<img src="docs/add-games.png" alt="The Add Games window with the badge tracker (sample numbers)" width="320">
 
 **When badges don't move**
 - **Copy Report** (Game Browser, or the plugin's settings) copies a short report you can paste to whoever is helping you.
-  - It lists your badge numbers, the "Use data" settings, NoTrack and other blockers, and your last 25 Add Time runs with how each went.
+  - It lists your badge numbers, the "Use data" settings, NoTrack and other blockers, who reports your idled games (Discord or GameIdler), the games still waiting, and your last 25 add runs with how each went.
   - It has no token, user ID or username in it. The window shows exactly what was copied.
-- **Test Session Lengths** sends 3 sessions to 3 games you haven't played: 12 hours ending now, 24 hours ending now, and 6 hours that ended a day ago.
-  - That's 42 real hours, and whatever counts stays on your badge.
-  - Each one has a different length, so the rise in your hours shows which ones Discord took.
-  - After Discord's next daily update (give it up to 2 days), press **Copy Report**. Its last part says which sessions counted and what that means.
 
 </details>
 
@@ -1199,30 +1204,34 @@ Makes Discord think you're playing any game it can detect. Your Game Time and Ga
 **What it needs**
 
 - **Turn on both "Use data" options:** User Settings → Data & Privacy → **Use data to improve Discord** and **Use data to personalize my Discord experience**.
-  - Without them, Discord ignores the play time and your badges won't move.
+  - Without them, Discord ignores your games and play time and your badges won't move.
   - These are saved on your account, on Discord's side, so no plugin can skip them.
-- **Turn off other tracking blockers while adding time.** DoNotTrack, NoTrack add-ons, ad blockers and Pi-hole can stop the play-time reports from reaching Discord.
-  - The Game Browser and the **Add Time** window warn you when one of these plugins is on.
+  - Adding games stays greyed out while the personalize one is off. The warning has a **Turn On** button.
+- **Turn off other tracking blockers while adding games.** DoNotTrack, NoTrack add-ons, ad blockers and Pi-hole can stop the reports from reaching Discord.
+  - The Game Browser and the add window warn you when one of these plugins is on.
   - A blocked run stops right away and says so.
   - Turn the blocker off, or let Discord's `/science` address through.
-- **Keep "Share your detected activities with others" on** (User Settings → Activity Privacy) if you want people to see the game you spoof.
+- **Keep "Share your detected activities with others" on** (User Settings → Activity Privacy) if you want people to see the game you idle.
   - Play time still counts with it off, but nobody sees the game.
   - DoNotTrack's **Stop Process Monitor** option turns this off by itself.
   - The Game Browser warns you when it's off and has a **Turn On** button.
 
 **NoTrack doesn't matter here**
 
-- GameTimeSpoof works with any NoTrack setup.
-- Spoofed games: it sends its own play-time reports, and Discord's own game reports never include them, so each is counted once.
-- Real games are counted once too, by either Discord or GameTimeSpoof:
-  - NoTrack's **Disable Analytics** ("Block Discord's tracking analytics") only stops Discord's game reports when its **Allow Badge Tracking** ("Still send the events needed for badges...") is off.
-  - Both are on by default. In that case Discord reports real games.
-  - When **Disable Analytics** is on and **Allow Badge Tracking** is off, GameTimeSpoof reports them itself.
+- GameIdler works with any NoTrack setup.
+- Normally Discord reports idled games itself, the same way it reports a game you really run, and real games too.
+- NoTrack's **Disable Analytics** ("Block Discord's tracking analytics") only stops those reports when its **Allow Badge Tracking** ("Still send the events needed for badges...") is off.
+  - Both are on by default. In that case Discord reports everything.
+  - When **Disable Analytics** is on and **Allow Badge Tracking** is off, GameIdler sends the reports itself: for idled games, and for real games while **Report real games** is on.
+- Either way, each game is counted once.
 - Like NoTrack, it goes by the switches Discord started with. A change to either one counts after a restart.
-- StreamTimeFarmer needs **Allow Badge Tracking** on too (or **Disable Analytics** off), the same as NoTrack's defaults (see [StreamTimeFarmer](#streamtimefarmer)).
+- StreamIdler needs **Allow Badge Tracking** on too (or **Disable Analytics** off), the same as NoTrack's defaults (see [StreamIdler](#streamidler)).
 
 **Settings**
 
+- **Games**: the games to idle, as application IDs or exact names from Discord's detectable list, split by commas. The Game Browser fills this in for you.
+- **Rotation** (Off): **My favorites** goes through your starred games one by one. **Random game** picks a new one each time.
+- **Rotate Minutes** (15): how long each game idles before rotation switches to the next.
 - **Report real games** (on): reports games you really play while NoTrack's **Disable Analytics** is on and its **Allow Badge Tracking** is off, since Discord stops counting them then.
   - With NoTrack's defaults, Discord still counts them and this sends nothing.
   - Turn it off to never send anything for real games.
@@ -1232,29 +1241,37 @@ Makes Discord think you're playing any game it can detect. Your Game Time and Ga
 <details>
 <summary><b>Things to know</b></summary>
 
-- Badges don't update right away. Discord doesn't publish a schedule, so new play time can take many hours to show up.
-- There's no cap on games or time. Big runs just take longer.
+- Hours only count while Discord is open and a game idles.
+- Badges don't update right away. Discord updates them about once a day, so new hours and games can take up to a day to show up.
+- There's no cap on how many games you add. Big runs just take longer.
 - If Discord asks it to slow down, it waits and carries on.
 - discord.com (Discord's own API) is used for:
   - the list of detectable games and game pages
-  - the play-time reports that badges are counted from
+  - the play reports badges are counted from (added games, and idled or real games while NoTrack blocks Discord's own reports)
   - your own badge progress and play history (read only)
 - cdn.discordapp.com is used for game cover art and icons.
 - Everything it does is in the plugin's own files.
+
+**Coming from GameTimeSpoof**
+- Updating moves you over by itself. Your settings, favorites and on/off state are kept, and a one-time notice explains the change.
+- Copying plugin folders by hand? Delete the old `gameTimeSpoof` folder, then copy in `gameIdler`. An old copy left behind is switched off, and a notice tells you to delete it.
+- Hours that old **Add Time** runs left waiting are dropped from the tracker, since Discord won't count them. Waiting games stay.
 
 </details>
 
 ---
 
-### StreamTimeFarmer
+### StreamIdler
 
-`streamTimeFarmer` · Off by default · Desktop app
+`streamIdler` · Off by default · Desktop app
+
+Renamed from StreamTimeFarmer (folder `streamTimeFarmer`) in December 2026.
 
 **Connects to:** discord.com and Discord's voice servers, plus GitHub for Equicord's web build. Details below.
 
-Earns Streaming badge time by streaming to a second account of yours. That account runs hidden inside your same Discord, so you don't need a second Discord install.
+Earns Streaming badge time by streaming to a second account of yours. That account runs hidden inside your same Discord, so you don't need a second Discord install. Discord counts the time as it happens: an hour watched is an hour on the badge.
 
-<img src="docs/stream-farm-settings.png" alt="StreamTimeFarmer's settings with a second account logged in (placeholder account shown)" width="380"> <img src="docs/stream-farm-widget.png" alt="The call widget in the bottom-right corner" width="280">
+<img src="docs/stream-farm-settings.png" alt="StreamIdler's settings with a second account logged in (placeholder account shown)" width="380"> <img src="docs/stream-farm-widget.png" alt="The call widget in the bottom-right corner" width="280">
 
 **What it does**
 - **Logs in your second account once** (QR code or email and password), then runs it hidden.
@@ -1266,29 +1283,29 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
 - Reports the time regularly (every hour by default), so a crash doesn't lose it all.
 - **AFK mode** lets you leave it running for hours or days, at about half the CPU.
 - Checks your settings on both accounts and shows each one green or red.
-- **Add Streaming Time** (optional) adds badge time faster than real time: up to 12 hours for every hour the farm runs.
+
+> [!NOTE]
+> **Add Streaming Time is gone.** Around November 19 to 23, 2026, Discord stopped counting added or inflated streaming time. Only a Go Live that's really watched counts now, one hour for one hour. The farm itself still works the same.
 
 > [!CAUTION]
 > Discord doesn't allow automating accounts, so both accounts are at risk. Don't use one you can't afford to lose.
-> **Add Streaming Time** goes further: it sends Discord stream reports that claim more time than was really streamed.
-> That's a made-up report, the kind of thing Discord bans for. Only use it on an account you're fine risking.
 
 > [!IMPORTANT]
-> **Equicord blocks the Streaming badge by default.** StreamTimeFarmer shows what to change and has a **Fix these for me** button. Details under "Settings" below.
+> **Equicord blocks the Streaming badge by default.** StreamIdler shows what to change and has a **Fix these for me** button. Details under "Settings" below.
 
 <details>
 <summary><b>How to use it</b></summary>
 
 **Setup**
 
-1. Turn on **StreamTimeFarmer** in Discord (User Settings, then Plugins). Or press **Log in second account** in its settings, which turns it on for you.
+1. Turn on **StreamIdler** in Discord (User Settings, then Plugins). Or press **Log in second account** in its settings, which turns it on for you.
    - If its settings say to quit Discord fully, do that once (right-click Discord's tray icon, then **Quit Discord**) and open it again.
 2. Press **Log in second account**.
    - A warning first explains what it does: it turns the plugin on and runs a hidden second Discord.
    - Press **Log in**, then log your other account in once (QR code or email and password) in the window that opens.
    - The settings then show its picture, name, tag and ID.
 
-   <img src="docs/stream-farm-login.png" alt="The Log in second account button in StreamTimeFarmer's settings" width="440">
+   <img src="docs/stream-farm-login.png" alt="The Log in second account button in StreamIdler's settings" width="440">
 
    <img src="docs/stream-farm-login-warning.png" alt="The warning shown before logging in a second account" width="360">
 
@@ -1299,7 +1316,7 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
    - You can pick the screen or another window instead. Only your second account sees it.
    - The second account joins, mutes and deafens itself too, and watches.
    - Discord clears both whenever a stream starts, so the farm sets them again rather than assuming they stuck.
-   - Prefer a server? Pick **A server voice channel** instead of the DM call.
+   - Prefer a server? Pick **Server voice channel** instead of **A DM call**.
 
 **Stopping and managing it**
 - **Hang up** in the widget or settings, or leave the call in Discord. This ends the stream and fully closes the second account's window.
@@ -1350,48 +1367,6 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
 </details>
 
 <details>
-<summary><b>Add Streaming Time</b></summary>
-
-Adds Streaming badge time faster than the clock: up to 12 hours of badge time for each hour the farm streams.
-
-<img src="docs/stream-farm-add-time.png" alt="The Add Streaming Time panel in StreamTimeFarmer's settings" width="440">
-
-**How to use it**
-1. Get the farm streaming first (see **How to use it** above), with its source on the farm's own window.
-2. Press **Add Streaming Time** in StreamTimeFarmer's settings, or in Equicord's toolbox.
-3. Type how many hours to add (1 to 9,999), check the summary under the box and press **Add Time**.
-
-A small box in the top-right corner then shows:
-- How far along it is.
-- When the next send goes out and how long the rest takes.
-- A **Stop** button. Click the box's title to make it bigger or smaller.
-- It stays where it is. Drag it by its title to move it anywhere, and it remembers the spot and size.
-
-**How it works**
-- Discord adds up streaming time from the report your Discord sends when a stream ends.
-- Once each hour, Add Streaming Time sends one of those reports for the farm's stream, with the length raised to what's left of your total.
-- Each report is capped just under 12 hours. Discord counts nothing for a report of 12 hours or more.
-- Sends go out between a few minutes past the hour and a few minutes before the next one, at most one per hour (UTC).
-- Example: 100 hours is 9 sends, so it takes about 7 to 9 hours. The window shows the exact time before you start.
-- Usually it sends the farm's last real report again, so the stream keeps running.
-- When that report is over about 5 hours old, it ends the farm's stream instead so a fresh report goes out. The farm then goes live again by itself.
-- Only reports of the farm's own window are changed.
-- A stream of your screen, a window you picked or a Go Live you start yourself is never touched.
-- Nothing is changed while no job is running.
-- Each send shows up on the badge about 1.5 to 3 hours after it goes out.
-
-**Things to know**
-- Keep Discord open. A job survives a restart and carries on where it stopped.
-- **Stop** keeps everything already sent.
-- It only works in the desktop app, and only for the account that started it.
-- Your second account has to be set up first.
-- Everything under **What the badge needs** below has to be right first, including **Use data to improve Discord** (only recommended for the farm itself). The window says what's missing.
-- The **Sends** list in the settings shows every send: when it went out, how long the stream really ran, what was added and whether Discord accepted it.
-- **Clear log** empties that list but keeps this hour's and last hour's rows, so a restart can't send twice in one hour.
-
-</details>
-
-<details>
 <summary><b>Settings</b></summary>
 
 **What the badge needs, on both accounts**
@@ -1407,8 +1382,8 @@ What to set:
 - Data & Privacy → **Use data to improve Discord** should be **on** (recommended; it's not known whether Discord ignores reports without it).
 
 **How it checks them**
-- StreamTimeFarmer checks all of them on both accounts. Your second account's are checked while it's in a call.
-- Each one shows green when it's right and red when it isn't, in StreamTimeFarmer's settings and in the corner call widget.
+- StreamIdler checks all of them on both accounts. Your second account's are checked while it's in a call.
+- Each one shows green when it's right and red when it isn't, in StreamIdler's settings and in the corner call widget.
 - The minimized widget gets a red ring.
 - **Fix these for me** changes what's red after a confirm box that lists every change.
 - For NoTrack it turns **Allow Badge Tracking** on, so the rest of Discord's tracking stays blocked.
@@ -1423,7 +1398,7 @@ What to set:
 - Once Discord has actually accepted a report, those warnings stand down. A report getting through proves nothing on your PC is in the way, whatever the switches say.
 - Discord's own two privacy settings keep warning either way. Discord can accept a report and still decide to ignore it, and nothing on your PC can see that happen.
 
-<img src="docs/stream-farm-tracking.png" alt="The Streaming badge warning in StreamTimeFarmer's settings" width="440"> <img src="docs/stream-farm-widget-tracking.png" alt="The same warning in the call widget, here for the second account (placeholder account shown)" width="240">
+<img src="docs/stream-farm-tracking.png" alt="The Streaming badge warning in StreamIdler's settings" width="440"> <img src="docs/stream-farm-widget-tracking.png" alt="The same warning in the call widget, here for the second account (placeholder account shown)" width="240">
 
 **Discord ending the call**
 
@@ -1434,7 +1409,7 @@ What to set:
 
 **Plugin settings**
 
-- **Second account's online status** (default: leave as is): sets it to Online, Idle, Do Not Disturb or Invisible each time it starts.
+- **2nd account status** (default: **Leave it as it is**): sets your second account to Online, Idle, Do Not Disturb or Invisible each time it starts.
   - It's that account's own Discord setting, so it changes everywhere it's logged in.
 - **Mute Mic** (on): mutes your mic when the farm joins the call, and unmutes it when the farm stops.
   - **Deafen Both** mutes your mic too, so this only matters with that off.
@@ -1449,7 +1424,7 @@ What to set:
 - **Keep Computer Awake** (off): stops your PC from sleeping on its own while the farm or AFK mode runs.
   - Choosing Sleep yourself or closing a laptop lid still works.
 - **Report Every** (every hour): ends and restarts Go Live this often so the time so far gets sent.
-  - Pick 30 minutes, 1, 2 or 4 hours, or Never.
+  - Pick 30 minutes, 1, 2 or 4 hours, or **Only on hang up**. That last one sends the time once, when you hang up or close Discord, so a crash can lose more.
   - It goes by time really watched. The call and the second account stay during the restart.
 
 </details>
@@ -1459,7 +1434,6 @@ What to set:
 
 **Counting time**
 - Discord only counts streaming with someone else in the call, so the farm streams for real: an hour of badge time per hour.
-- **Add Streaming Time** (above) is the faster way.
 - Discord only counts a stream's time when the stream ends. A stream left running for days would count nothing until then.
 - That's why **Report Every** restarts Go Live: a crash then only loses the time since the last report.
 - Quitting or reloading Discord sends the time so far as it closes.
@@ -1486,9 +1460,14 @@ What to set:
 
 **Other**
 - It needs the desktop app. The second account's window fetches its own Equicord, so there's nothing extra to install.
-- It used to be part of GameTimeSpoof. If you used the stream farm there, updating adds StreamTimeFarmer and turns it on, with your settings and your second account's login kept.
+- It used to be part of GameTimeSpoof (now GameIdler). If you used the stream farm there, updating adds StreamIdler and turns it on, with your settings and your second account's login kept.
 - Settings and totals are saved per account, so two accounts on one PC don't overwrite each other.
 - Your own Go Live quality is put back after each call.
+
+**Coming from StreamTimeFarmer**
+- Updating moves you over by itself. Your settings, on/off state and your second account's login are kept, and a one-time notice explains the change.
+- Anything Add Streaming Time left behind is cleaned up by itself. If a job was still running, the farm goes back to how it was set before that job.
+- Copying plugin folders by hand? Delete the old `streamTimeFarmer` folder, then copy in `streamIdler`. An old copy left behind is switched off, and a notice tells you to delete it.
 
 </details>
 
@@ -1502,8 +1481,6 @@ What to set:
 - This plugin doesn't have to be built into that Equicord. The plugin sends the viewer half of the farm into the window itself.
 - So there's nothing extra to install. It works the same with the Cordmuffin installer or a self-built Equicord.
 - If the download fails (no internet, GitHub blocked), the card says so and offers a **Try again** button.
-- **Add Streaming Time** connects to nothing new. It changes the length in your Discord's own stream report on its way to discord.com, or sends the farm's last real report again through Discord's own tracker.
-- Its job, send log, hourly state and the last real report are saved in Equicord's local storage on your PC.
 
 </details>
 
