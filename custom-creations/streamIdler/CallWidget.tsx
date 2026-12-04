@@ -22,7 +22,7 @@ import { hangingUp, onStreamStatus, streamFarmRunning, streamStatus } from "./st
 import { ReportStatus, TrackingWarning, useTrackingLevel } from "./TrackingWarning";
 
 const cl = classNameFactory("vc-stf-");
-const logger = new Logger("StreamTimeFarmer");
+const logger = new Logger("StreamIdler");
 
 export function formatTime(ms: number) {
     ms = Math.max(0, ms);
@@ -122,7 +122,7 @@ function confirmLogin() {
             <div className={cl("login-warning")}>
                 <Paragraph>This opens a second Discord, hidden inside this one, and you log your other account into it.</Paragraph>
                 <Paragraph>
-                    {!pluginActive() && "It turns StreamTimeFarmer on. "}
+                    {!pluginActive() && "It turns StreamIdler on. "}
                     Whenever the farm calls, that hidden Discord joins the call, watches your stream and stays connected in the
                     background, so it uses some CPU, memory and internet while it runs.
                 </Paragraph>
@@ -198,7 +198,7 @@ export function SecondAccountCard() {
     if (hostSecond && !pluginActive()) {
         return (
             <div className={cl("call-card")}>
-                <div className={cl("call-text")}>StreamTimeFarmer is off, so your second account isn't running.</div>
+                <div className={cl("call-text")}>StreamIdler is off, so your second account isn't running.</div>
                 <Button size="small" onClick={() => turnOn() && redraw(n => n + 1)}>Turn on</Button>
             </div>
         );
@@ -210,7 +210,7 @@ export function SecondAccountCard() {
                 <div className={cl("call-text")}>
                     Log in to your other account here. It runs in a hidden window inside this Discord, so you don't need a
                     second Discord, and calls only ever go to the account logged in here.
-                    {!pluginActive() && " Logging in turns StreamTimeFarmer on."}
+                    {!pluginActive() && " Logging in turns StreamIdler on."}
                 </div>
                 <Button size="small" onClick={confirmLogin}>Log in second account</Button>
             </div>
