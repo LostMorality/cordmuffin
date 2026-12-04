@@ -113,7 +113,7 @@ export function enterAfk() {
     leave.className = cl("afk-leave");
     leave.textContent = "Leave AFK";
     leave.addEventListener("click", () => exitAfk());
-    screen.append(line("afk-title", "AFK mode"), line("afk-label", "Time streamed while watched"), totalLine, callRow, statusLine, warnLine, hintLine, leave);
+    screen.append(line("afk-title", "AFK mode"), line("afk-label", "Watched stream time"), totalLine, callRow, statusLine, warnLine, hintLine, leave);
     document.body.appendChild(screen);
     document.body.classList.add(cl("afk-on"));
     screen.focus();
