@@ -10,7 +10,7 @@ import { getUserSettingLazy } from "@api/UserSettings";
 import { Button } from "@components/Button";
 import { Notice } from "@components/Notice";
 import { classNameFactory } from "@utils/css";
-import { RestAPI, UserStore, useEffect, useState } from "@webpack/common";
+import { RestAPI, useEffect, UserStore, useState } from "@webpack/common";
 
 const cl = classNameFactory("vc-gts-");
 
@@ -100,7 +100,7 @@ function ConsentWarning() {
             className={cl("notice")}
             action={<Button size="small" onClick={turnOn} disabled={busy}>{busy ? "Turning on..." : "Turn On"}</Button>}
         >
-            Discord's "Use data to personalize my Discord experience" setting is off, so Discord ignores the play time. Turn it on first (Settings → Data &amp; Privacy).
+            Discord's "Use data to personalize my Discord experience" setting is off, so Discord ignores your games and play time. Turn it on first (Settings → Data &amp; Privacy).
             {failed && " Couldn't change it from here, so switch it on in Discord's settings."}
         </Notice.Danger>
     );
@@ -122,13 +122,13 @@ export function Conflicts({ spoofing }: { spoofing?: boolean; }) {
                     className={cl("notice")}
                     action={<Button size="small" variant="secondary" onClick={() => ShowCurrentGame.updateSetting(true)}>Turn On</Button>}
                 >
-                    Discord's "Share your detected activities with others" setting is off, so nobody can see the games you spoof. Play time still counts.
+                    Discord's "Share your detected activities with others" setting is off, so nobody can see the games you idle. Play time still counts.
                     {blockers.some(n => /donottrack/i.test(n)) && " DoNotTrack turns this off by itself; switch off its Stop Process Monitor option to keep it on."}
                 </Notice.Warning>
             )}
             {blockers.length > 0 && (
                 <Notice.Warning className={cl("notice")}>
-                    {list(blockers)} may block the play time GameTimeSpoof sends to Discord. If adding time fails, turn {blockers.length > 1 ? "them" : "it"} off and try again.
+                    {list(blockers)} may block what GameIdler sends to Discord. If adding games fails, turn {blockers.length > 1 ? "them" : "it"} off and try again.
                 </Notice.Warning>
             )}
         </>
