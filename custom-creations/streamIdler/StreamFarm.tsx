@@ -40,23 +40,28 @@ function SourcePicker({ streamSource }: { streamSource: string; }) {
         .catch(() => setNames([]));
     useEffect(() => void refresh(), []);
 
-    const options = [{ label: canUseFarmWindow() ? "Its own window (recommended)" : "Its own window (can't run here)", value: FARM_SOURCE }, { label: "Entire screen", value: "screen" }, ...names.map(n => ({ label: n, value: n }))];
+    const options = [{ label: canUseFarmWindow() ? "Farm window (best)" : "Farm window", value: FARM_SOURCE }, { label: "Entire screen", value: "screen" }, ...names.map(n => ({ label: n, value: n }))];
     // "random" was the old default and is shown as the farm window, so it isn't listed as a window of its own.
     if (streamSource && streamSource !== "random" && !options.some(o => o.value === streamSource)) options.push({ label: `${streamSource} (not open)`, value: streamSource });
 
     return (
-        <div className={cl("stream-row")} role="group" aria-label="What to stream">
-            <div className={cl("stream-grow")}>
-                <Select
-                    options={options}
-                    select={v => changeStreamProfile({ source: v })}
-                    isSelected={v => v === (!streamSource || streamSource === "random" ? FARM_SOURCE : streamSource)}
-                    serialize={String}
-                    maxVisibleItems={10}
-                />
+        <>
+            <div className={cl("stream-row")} role="group" aria-label="What to stream">
+                <div className={cl("stream-grow")}>
+                    <Select
+                        options={options}
+                        select={v => changeStreamProfile({ source: v })}
+                        isSelected={v => v === (!streamSource || streamSource === "random" ? FARM_SOURCE : streamSource)}
+                        serialize={String}
+                        maxVisibleItems={10}
+                    />
+                </div>
+                <Button size="small" variant="secondary" onClick={refresh}>Refresh</Button>
             </div>
-            <Button size="small" variant="secondary" onClick={refresh}>Refresh</Button>
-        </div>
+            {!canUseFarmWindow() && (
+                <div className={cl("stream-note")}>The farm window only runs in Discord's desktop app on Windows, after Discord was fully quit and opened again once.</div>
+            )}
+        </>
     );
 }
 
@@ -112,7 +117,7 @@ function GamePicker({ game }: { game: FarmGame | null; }) {
 
     return (
         <>
-            <span className={cl("stream-label")}>Show it as a game (optional)</span>
+            <span className={cl("stream-label")} title="Optional. Discord shows the stream as the game you pick.">Show as a game</span>
             <div className={cl("stream-row")}>
                 <span className={cl("stream-grow")}>{game ? `Streaming ${game.name}` : "Not a game: it streams as itself."}</span>
                 {game && <Button size="small" variant="secondary" onClick={() => pick(null)}>Don't show as a game</Button>}
@@ -225,6 +230,10 @@ function StreamFarmPanel() {
                 below, then press Call. This account streams a small hidden window, and the other account joins and
                 watches, muted and deafened. Hang up to end it.
             </Paragraph>
+            <Paragraph>
+                Discord only counts streaming that really happens, as it happens: an hour of the farm running and being
+                watched adds about an hour. Nothing can add time faster.
+            </Paragraph>
 
             <TrackingWarning />
 
@@ -240,12 +249,12 @@ function StreamFarmPanel() {
                         onChange={v => changeStreamProfile({ where: v as StreamProfile["where"] })}
                         options={[
                             { label: "A DM call", value: "dm" },
-                            { label: "A server voice channel", value: "server" }
+                            { label: "Server voice channel", value: "server" }
                         ]}
                     />
 
                     <Choice
-                        label="Second account's online status"
+                        label="2nd account status"
                         value={secondPresence}
                         onChange={v => changeStreamProfile({ secondPresence: v as StreamProfile["secondPresence"] })}
                         options={[
@@ -269,7 +278,7 @@ function StreamFarmPanel() {
                     )}
                     {where === "server" && <Paragraph>Each report restart may notify members of a small server. A DM call avoids that.</Paragraph>}
 
-                    <span className={cl("stream-label")}>What to stream (nobody sees it but your other account)</span>
+                    <span className={cl("stream-label")} title="Nobody sees it but your other account.">What to stream</span>
                     <SourcePicker streamSource={source} />
                     {farmWindow && <GamePicker game={farmGame} />}
                 </>
