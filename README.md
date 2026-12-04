@@ -61,7 +61,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | Plugin | What it does |
 |---|---|
 | [Game Browser](#game-browser-gameidler) (GameIdler) ⚠ | Idles any detectable game, so Discord shows it as running and your Game Time badge counts in real time. Adds new games to Game Variety. |
-| [StreamIdler](#streamidler) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window, an hour for each hour watched. |
+| [StreamIdler](#streamidler) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window. **Add Streaming Time** adds up to 12 hours each hour. |
 | [QuestRunner](#questrunner) ⚠ | Does your Discord quests for you. You just come back to claim the reward. |
 | [PlatformSpoofer+](#platformspoofer) ⚠ | Choose whether people see you on phone, console, VR headset, web or desktop. |
 
@@ -1283,12 +1283,12 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
 - Reports the time regularly (every hour by default), so a crash doesn't lose it all.
 - **AFK mode** lets you leave it running for hours or days, at about half the CPU.
 - Checks your settings on both accounts and shows each one green or red.
-
-> [!NOTE]
-> **Add Streaming Time is gone.** Around November 19 to 23, 2026, Discord stopped counting added or inflated streaming time. Only a Go Live that's really watched counts now, one hour for one hour. The farm itself still works the same.
+- **Add Streaming Time** (optional) adds badge time faster than real time: up to 12 hours for every hour the farm runs.
 
 > [!CAUTION]
 > Discord doesn't allow automating accounts, so both accounts are at risk. Don't use one you can't afford to lose.
+> **Add Streaming Time** goes further: it sends Discord stream reports that claim more time than was really streamed.
+> That's a made-up report, the kind of thing Discord bans for. Only use it on an account you're fine risking.
 
 > [!IMPORTANT]
 > **Equicord blocks the Streaming badge by default.** StreamIdler shows what to change and has a **Fix these for me** button. Details under "Settings" below.
@@ -1367,6 +1367,48 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
 </details>
 
 <details>
+<summary><b>Add Streaming Time</b></summary>
+
+Adds Streaming badge time faster than the clock: up to 12 hours of badge time for each hour the farm streams.
+
+<img src="docs/stream-farm-add-time.png" alt="The Add Streaming Time panel in StreamIdler's settings" width="440">
+
+**How to use it**
+1. Get the farm streaming first (see **How to use it** above), with its source on the farm's own window.
+2. Press **Add Streaming Time** in StreamIdler's settings, or in Equicord's toolbox.
+3. Type how many hours to add (1 to 9,999), check the summary under the box and press **Add Time**.
+
+A small box in the top-right corner then shows:
+- How far along it is.
+- When the next send goes out and how long the rest takes.
+- A **Stop** button. Click the box's title to make it bigger or smaller.
+- It stays where it is. Drag it by its title to move it anywhere, and it remembers the spot and size.
+
+**How it works**
+- Discord adds up streaming time from the report your Discord sends when a stream ends.
+- Once each hour, Add Streaming Time sends one of those reports for the farm's stream, with the length raised to what's left of your total.
+- Each report is capped just under 12 hours. Discord counts nothing for a report of 12 hours or more.
+- Sends go out between a few minutes past the hour and a few minutes before the next one, at most one per hour (UTC).
+- Example: 100 hours is 9 sends, so it takes about 7 to 9 hours. The window shows the exact time before you start.
+- Usually it sends the farm's last real report again, so the stream keeps running.
+- When that report is over about 5 hours old, it ends the farm's stream instead so a fresh report goes out. The farm then goes live again by itself.
+- Only reports of the farm's own window are changed.
+- A stream of your screen, a window you picked or a Go Live you start yourself is never touched.
+- Nothing is changed while no job is running.
+- Each send shows up on the badge about 1.5 to 3 hours after it goes out.
+
+**Things to know**
+- Keep Discord open. A job survives a restart and carries on where it stopped.
+- **Stop** keeps everything already sent.
+- It only works in the desktop app, and only for the account that started it.
+- Your second account has to be set up first.
+- Everything under **What the badge needs** below has to be right first, including **Use data to improve Discord** (only recommended for the farm itself). The window says what's missing.
+- The **Sends** list in the settings shows every send: when it went out, how long the stream really ran, what was added and whether Discord accepted it.
+- **Clear log** empties that list but keeps this hour's and last hour's rows, so a restart can't send twice in one hour.
+
+</details>
+
+<details>
 <summary><b>Settings</b></summary>
 
 **What the badge needs, on both accounts**
@@ -1434,6 +1476,7 @@ What to set:
 
 **Counting time**
 - Discord only counts streaming with someone else in the call, so the farm streams for real: an hour of badge time per hour.
+- **Add Streaming Time** (above) is the faster way.
 - Discord only counts a stream's time when the stream ends. A stream left running for days would count nothing until then.
 - That's why **Report Every** restarts Go Live: a crash then only loses the time since the last report.
 - Quitting or reloading Discord sends the time so far as it closes.
@@ -1466,7 +1509,7 @@ What to set:
 
 **Coming from StreamTimeFarmer**
 - Updating moves you over by itself. Your settings, on/off state and your second account's login are kept, and a one-time notice explains the change.
-- Anything Add Streaming Time left behind is cleaned up by itself. If a job was still running, the farm goes back to how it was set before that job.
+- Add Streaming Time is still there, with its jobs and send log kept.
 - Copying plugin folders by hand? Delete the old `streamTimeFarmer` folder, then copy in `streamIdler`. An old copy left behind is switched off, and a notice tells you to delete it.
 
 </details>
@@ -1481,6 +1524,8 @@ What to set:
 - This plugin doesn't have to be built into that Equicord. The plugin sends the viewer half of the farm into the window itself.
 - So there's nothing extra to install. It works the same with the Cordmuffin installer or a self-built Equicord.
 - If the download fails (no internet, GitHub blocked), the card says so and offers a **Try again** button.
+- **Add Streaming Time** connects to nothing new. It changes the length in your Discord's own stream report on its way to discord.com, or sends the farm's last real report again through Discord's own tracker.
+- Its job, send log, hourly state and the last real report are saved in Equicord's local storage on your PC.
 
 </details>
 
