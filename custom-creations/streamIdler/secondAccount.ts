@@ -16,7 +16,7 @@ import type { StreamStatus } from "./stream";
 import { toast } from "./toast";
 import type { TrackingState } from "./tracking";
 
-const logger = new Logger("StreamTimeFarmer");
+const logger = new Logger("StreamIdler");
 // For calls into the window's desktop half that nothing waits on: a failure there is logged, never left unhandled.
 const logFail = (what: string) => (e: unknown) => logger.warn(what, e);
 
@@ -25,7 +25,7 @@ const logFail = (what: string) => (e: unknown) => logger.warn(what, e);
 // stream farm only ever calls the account logged in here, so it can't be pointed at someone else's account.
 // The window only runs during a call (or while logging in); hanging up closes it but keeps its login.
 
-const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamTimeFarmer as PluginNative<typeof import("./native")> : null;
+const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamIdler as PluginNative<typeof import("./native")> : null;
 
 // Which saved login the window uses: this account's own, or the old shared one.
 const loginKey = () => profile().ownLogin ? currentUserId() : "";
@@ -136,14 +136,14 @@ function setStatus(next: SecondStatus) {
     for (const listener of listeners) listener();
 }
 
-// Everything below runs inside the second account's page, where its own Equicord and StreamTimeFarmer are loaded.
+// Everything below runs inside the second account's page, where its own Equicord and StreamIdler (or its agent) run.
 // "Logged out" only counts once the login page is really showing; before that Discord is just still starting.
 const READ = `(() => {
     const V = window.Vencord;
     const me = V?.Webpack?.Common?.UserStore?.getCurrentUser?.();
     if (!me) return { ready: !!V && /^\\/(login|register)/.test(location.pathname), loggedIn: false, noVencord: !V?.Plugins?.plugins };
     // Either the plugin itself, in a build that has it, or the agent injected into a released Equicord.
-    const P = V.Plugins?.plugins?.StreamTimeFarmer || window.__streamTimeFarmerAgent;
+    const P = V.Plugins?.plugins?.StreamIdler || window.__streamIdlerAgent;
     let avatar = "", presence = "";
     try { avatar = me.getAvatarURL?.(undefined, 80, false) ?? ""; } catch { }
     try { presence = V.Api?.UserSettings?.getUserSettingLazy?.("status", "status")?.getSetting?.() || V.Webpack.findStore?.("PresenceStore")?.getStatus?.(me.id) || ""; } catch { }
@@ -166,16 +166,16 @@ const READ = `(() => {
 // The online status is the second account's own Discord setting, so it changes wherever that account is logged in.
 // It answers with the status the account has afterwards, so what's shown is always what it really has.
 const setUp = (streamerId: string, watch: boolean, presence: SecondPresence) => `(() => {
-    const V = window.Vencord, P = V?.Plugins?.plugins?.StreamTimeFarmer || window.__streamTimeFarmerAgent;
+    const V = window.Vencord, P = V?.Plugins?.plugins?.StreamIdler || window.__streamIdlerAgent;
     if (!P?.configureStreamFarm) return false;
     // The agent is already running; only a real plugin has to be switched on first.
-    const s = V?.Settings?.plugins?.StreamTimeFarmer;
+    const s = V?.Settings?.plugins?.StreamIdler;
     if (!P.isAgent && s && !s.enabled) { s.enabled = true; V.Plugins.startPlugin(P); }
     P.configureStreamFarm(${JSON.stringify({
         role: watch ? "viewer" : "off",
         partner: streamerId,
-        muteMic: Settings.plugins.StreamTimeFarmer.muteMic !== false,
-        deafenBoth: Settings.plugins.StreamTimeFarmer.deafenBoth !== false
+        muteMic: Settings.plugins.StreamIdler.muteMic !== false,
+        deafenBoth: Settings.plugins.StreamIdler.deafenBoth !== false
     })});
     const want = ${JSON.stringify(presence)};
     let now = "", applied = false;
@@ -364,12 +364,12 @@ export function stopSecondAccount(close = true) {
 // right away without a restart.
 export function turnOn() {
     if (pluginActive()) return true;
-    const plugin = plugins.StreamTimeFarmer;
+    const plugin = plugins.StreamIdler;
     if (!plugin || !startPlugin(plugin)) {
-        toast({ text: "StreamTimeFarmer couldn't start. Turn it on in the plugin list instead.", variant: "critical" });
+        toast({ text: "StreamIdler couldn't start. Turn it on in the plugin list instead.", variant: "critical" });
         return false;
     }
-    Settings.plugins.StreamTimeFarmer.enabled = true;
+    Settings.plugins.StreamIdler.enabled = true;
     return true;
 }
 
@@ -389,7 +389,7 @@ export async function linkSecondAccount() {
     void Native!.openSecondAccount(true, loginKey()).catch(e => logger.error("Couldn't open the second account's window", e));
 }
 
-export const RESTART_TEXT = "StreamTimeFarmer was added or updated while Discord was running. Quit Discord fully (right-click its tray icon, then Quit Discord) and open it again to finish setting it up.";
+export const RESTART_TEXT = "StreamIdler was added or updated while Discord was running. Quit Discord fully (right-click its tray icon, then Quit Discord) and open it again to finish setting it up.";
 // About 2 minutes of failed checks, then BROKEN_RETRY_MS, between tries.
 export const BROKEN_TEXT = "Your second account's window keeps failing to load. The farm tries again by itself about every 15 minutes.";
 export const WEB_TEXT = "Couldn't download what your second account needs. Check your internet and try again.";
@@ -415,7 +415,7 @@ export const refetchWeb = async () => {
 
 // Keeps the second account's notifications and taskbar badge quiet. Called when the setting changes and when the
 // plugin starts, so the native side matches the setting even after Discord restarts.
-export const syncQuietSecondAccount = (on = Settings.plugins.StreamTimeFarmer.quietSecondAccount !== false) => {
+export const syncQuietSecondAccount = (on = Settings.plugins.StreamIdler.quietSecondAccount !== false) => {
     void Native?.setSecondAccountQuiet(on).catch(e => logger.error("Couldn't change the second account's notifications", e));
 };
 
@@ -470,7 +470,7 @@ export async function signOutSecondAccount() {
 export async function allowSecondTracking(): Promise<boolean> {
     if (status.phase !== "ready" || !Native) return false;
     const done = await Native.secondAccountEval(`(async () => {
-        const P = window.Vencord?.Plugins?.plugins?.StreamTimeFarmer;
+        const P = window.Vencord?.Plugins?.plugins?.StreamIdler || window.__streamIdlerAgent;
         if (!P?.allowTracking) return false;
         const { restart } = await P.allowTracking();
         if (restart) setTimeout(() => location.reload(), 500);
