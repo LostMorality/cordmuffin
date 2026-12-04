@@ -70,9 +70,11 @@ function joinNames(names: string[]) {
 
 const pluginNames: Record<string, string> = {
     gametimespoof: "Game Browser",
+    gameidler: "Game Browser (GameIdler)",
     muffinshelf: "Muffinshelf",
     questrunner: "QuestRunner",
     streamtimefarmer: "StreamTimeFarmer",
+    streamidler: "StreamIdler",
     dictation: "Dictation",
     cordmuffinupdater: "CordmuffinUpdater",
     badgetierviewer: "BadgeTierViewer",
@@ -92,8 +94,10 @@ const pluginNames: Record<string, string> = {
     soundboardcloner: "SoundboardCloner",
 };
 const prettyName = (name: string) => pluginNames[name.toLowerCase()] ?? name;
+// Renamed plugins, new folder to old, so changelog lines written under the old name still show.
+const renamedFrom: Record<string, string> = { gameidler: "gametimespoof", streamidler: "streamtimefarmer" };
 // Every plugin in custom-creations/, so changelog lines about one can be hidden from people who don't have it.
-const cordmuffinPlugins = ["autocorrect", "badgeTierViewer", "cordmuffinUpdater", "customRPCShare", "dictation", "discrubLoader", "gameTimeSpoof", "greetStickerPickerPlus", "hideClientBadges", "muffinshelf", "noQuestsOnStartup", "officialCustomTypingIndicator", "platformSpooferPlus", "pluginPresets", "profileImages", "questRunner", "ransom", "shrinkUploads", "soundboardCloner", "streamTimeFarmer", "translateItAll"];
+const cordmuffinPlugins = ["autocorrect", "badgeTierViewer", "cordmuffinUpdater", "customRPCShare", "dictation", "discrubLoader", "gameIdler", "gameTimeSpoof", "greetStickerPickerPlus", "hideClientBadges", "muffinshelf", "noQuestsOnStartup", "officialCustomTypingIndicator", "platformSpooferPlus", "pluginPresets", "profileImages", "questRunner", "ransom", "shrinkUploads", "soundboardCloner", "streamIdler", "streamTimeFarmer", "translateItAll"];
 
 const EQUICORD_EVERY: Record<string, number> = { daily: 24 * 60 * 60_000, weekly: 7 * 24 * 60 * 60_000 };
 
@@ -350,7 +354,11 @@ const when = (time: number) => `${new Date(time).toLocaleString(undefined, { mon
 
 // Lines about one of cordmuffin's plugins ("QuestRunner: ...") only show for people who have that plugin.
 function relevant(sections: ChangelogSection[], installed: string[]) {
-    const have = new Set(installed.flatMap(n => [n, prettyName(n)]).map(n => n.toLowerCase()));
+    const names = installed.flatMap(n => {
+        const old = renamedFrom[n.toLowerCase()];
+        return old ? [n, old] : [n];
+    });
+    const have = new Set(names.flatMap(n => [n, prettyName(n)]).map(n => n.toLowerCase()));
     const known = new Set([...cordmuffinPlugins, ...Object.keys(pluginNames), ...Object.values(pluginNames)].map(n => n.toLowerCase()));
     return sections
         .map(s => ({
