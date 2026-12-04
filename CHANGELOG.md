@@ -5,7 +5,7 @@ Newest changes come first, grouped under each date by plugin. The Cordmuffin Upd
 ## 2026-12-04
 
 ### New plugins
-- GameTimeSpoof is now GameIdler and StreamTimeFarmer is now StreamIdler. Updating moves you over by itself, with your settings and second-account login kept. Around November 19 to 23, Discord stopped counting added play and stream time, so both now only count time that really passes.
+- GameTimeSpoof is now GameIdler and StreamTimeFarmer is now StreamIdler. Updating moves you over by itself, with your settings and second-account login kept. Around November 19 to 23, Discord stopped counting added play time, so GameIdler only counts time that really passes.
 
 ### Game Browser
 - Renamed to GameIdler. **Spoof** is now **Idle**: the game shows as running and Discord itself counts its Game Time, one hour for one hour, while Discord stays open.
@@ -19,9 +19,8 @@ Newest changes come first, grouped under each date by plugin. The Cordmuffin Upd
 - An old GameTimeSpoof folder left next to GameIdler is switched off, and a notice tells you to delete it.
 
 ### StreamIdler
-- Renamed from StreamTimeFarmer. The stream farm works the same: your second account watches a real Go Live, and Discord counts the time as it happens.
-- **Add Streaming Time** is gone, along with **Part Time Streaming** and **Add Time Any Source**. Discord no longer counts added or inflated stream time, so they could only waste a run.
-- Anything a job left behind is cleaned up by itself. If a job was still running, the farm goes back to how it was set before that job.
+- Renamed from StreamTimeFarmer. Everything works the same, **Add Streaming Time** included.
+- **Add Streaming Time** is back, with **Part Time Streaming** and **Add Time Any Source**. The first version of this update removed them by mistake: Discord still counts added streaming time. If you got that version, its job and send log were cleared, so start a new job.
 - An old StreamTimeFarmer folder left next to StreamIdler is switched off, and a notice tells you to delete it.
 
 ### PluginPresets
