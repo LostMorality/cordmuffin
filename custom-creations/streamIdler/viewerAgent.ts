@@ -9,18 +9,18 @@
 // That window runs Equicord's own web build, straight from Equicord's releases, so it is always the current one and
 // nobody has to build anything. A released build has no idea this plugin exists, so the viewer's work can't come from
 // a plugin there: it comes from here. native.ts injects this after the build has booted, and it puts the same small
-// surface on window.Vencord.Plugins.plugins.StreamTimeFarmer that the host side reads, so both a released build and a
+// surface on window.Vencord.Plugins.plugins.StreamIdler that the host side reads, so both a released build and a
 // build that really does contain the plugin behave the same.
 //
 // It has to stand on its own: everything it needs is inside the function, because only the function's own source is
 // sent to the window.
 
 function agent() {
-    const KEY = "__streamTimeFarmerAgent";
+    const KEY = "__streamIdlerAgent";
     const V = (window as any).Vencord;
     if (!V?.Webpack || (window as any)[KEY]) return;
     // A build that ships the real plugin already does this work; two of them would fight over the call.
-    if (V.Plugins?.plugins?.StreamTimeFarmer?.configureStreamFarm) return;
+    if (V.Plugins?.plugins?.StreamIdler?.configureStreamFarm) return;
 
     const TICK_MS = 5_000;
     const JOIN_RETRY_MS = 15_000;
@@ -412,7 +412,7 @@ function agent() {
         return !!V.Plugins?.plugins?.[name]?.required;
     };
     const trackingBlockers = () => Object.keys(V.Plugins?.plugins ?? {})
-        .filter(name => name !== "StreamTimeFarmer" && name !== "NoTrack" && BLOCKER.test(name) && pluginOn(name));
+        .filter(name => name !== "StreamIdler" && name !== "NoTrack" && BLOCKER.test(name) && pluginOn(name));
 
     let consentsLoad: Promise<void> | null = null;
     let consentsAt = 0;
@@ -534,9 +534,11 @@ function agent() {
     try {
         V.Plugins ??= {};
         V.Plugins.plugins ??= {};
-        V.Plugins.plugins.StreamTimeFarmer = api;
-        V.Settings.plugins.StreamTimeFarmer ??= { enabled: true };
-        V.Settings.plugins.StreamTimeFarmer.enabled = true;
+        V.Plugins.plugins.StreamIdler = api;
+        const all = V.Settings.plugins;
+        // Saved under the old name before the rename; the DisableCallIdle reload time comes along, so it isn't redone.
+        all.StreamIdler ??= { enabled: true, callIdleReloadAt: Number(all.StreamTimeFarmer?.callIdleReloadAt) || 0 };
+        all.StreamIdler.enabled = true;
     } catch { /* the host falls back to the window key */ }
 
     // Without DisableCallIdle, Discord drops this account from a DM call after a few minutes of nobody talking. It
@@ -544,7 +546,7 @@ function agent() {
     // kept in the settings, so a setting that doesn't stick can't reload the page over and over.
     try {
         const all = V.Settings?.plugins;
-        const mine = all?.StreamTimeFarmer;
+        const mine = all?.StreamIdler;
         if (mine && V.Plugins?.plugins?.DisableCallIdle && !all.DisableCallIdle?.enabled) {
             all.DisableCallIdle ??= { enabled: false };
             all.DisableCallIdle.enabled = true;
@@ -563,7 +565,7 @@ export const VIEWER_AGENT = `(() => {
     let tries = 0;
     const attempt = () => {
         try { run(); } catch (e) { }
-        if (window.__streamTimeFarmerAgent || ++tries > 120) return;
+        if (window.__streamIdlerAgent || ++tries > 120) return;
         setTimeout(attempt, 1000);
     };
     attempt();
