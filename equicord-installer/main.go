@@ -885,6 +885,13 @@ func isTempCopy(name string) bool {
 // The replaced copy goes to plugin-backups first, so an update never loses changes someone made to a plugin.
 // Each plugin (and kind of copy) has its own folder there, and only its three newest backups are kept.
 func replaceWithBackup(dir, from, label string) error {
+	if err := backupTree(dir, label); err != nil {
+		return err
+	}
+	return replaceTree(dir, from)
+}
+
+func backupTree(dir, label string) error {
 	folder := filepath.Join(backupDir(), filepath.Base(dir)+label)
 	stamp := time.Now().Format("20060102-150405")
 	backup := filepath.Join(folder, stamp)
@@ -904,7 +911,7 @@ func replaceWithBackup(dir, from, label string) error {
 			removeAll(filepath.Join(folder, name))
 		}
 	}
-	return replaceTree(dir, from)
+	return nil
 }
 
 // Sorts "20261027-222647-10" after "20261027-222647-9".
@@ -917,18 +924,135 @@ func backupOrder(name string) string {
 // Whoever has that plugin gets the split-off one added once, so an update doesn't take the feature away. Removing it
 // afterwards sticks, since it's recorded as given.
 var splitPlugins = map[string]string{
-	"gametimespoof": "streamTimeFarmer",
+	"gametimespoof": "streamIdler",
+	"gameidler":     "streamIdler",
+}
+
+// Plugins whose folder got a new name, keyed by the lower-case old folder. The old folder is swapped for the new one
+// in the build and in the kit folder, and an old name in given.json counts as the new one.
+var renamedPlugins = map[string]string{
+	"gametimespoof":    "gameIdler",
+	"streamtimefarmer": "streamIdler",
+}
+
+func currentName(name string) string {
+	if renamed, ok := renamedPlugins[strings.ToLower(name)]; ok {
+		return renamed
+	}
+	return name
+}
+
+// Old folder names swapped for the new ones, without duplicates; given.json from before a rename holds old names.
+func currentNames(given []string) []string {
+	out := []string{}
+	for _, name := range given {
+		if name = currentName(name); !containsFold(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Swaps renamed plugins in the build for their new folder and returns the build's plugin names with the new names,
+// plus the new names of the plugins renamed now. Copies from the saved build are backed up first, like any other
+// replaced copy. Whatever fails leaves the old folder as it was, so the plugin is never missing.
+func moveRenamedPlugins(dest string, published map[string]string, names []string, fromMirror bool) (out, renamed []string) {
+	out = make([]string, 0, len(names))
+	for _, name := range names {
+		newName, ok := renamedPlugins[strings.ToLower(name)]
+		from := published[strings.ToLower(newName)]
+		old := filepath.Join(dest, name)
+		if !ok || from == "" || !isDir(old) {
+			if !containsFold(out, name) {
+				out = append(out, name)
+			}
+			continue
+		}
+		if fromMirror {
+			if err := backupTree(old, ""); err != nil {
+				say("  Couldn't move %s to its new name %s: %v", name, newName, err)
+				out = append(out, name)
+				continue
+			}
+		}
+		target := filepath.Join(dest, newName)
+		copied := false
+		if !containsFold(names, newName) && !containsFold(out, newName) {
+			if err := copyTree(from, target); err != nil {
+				removeAll(target)
+				say("  Couldn't move %s to its new name %s: %v", name, newName, err)
+				out = append(out, name)
+				continue
+			}
+			copied = true
+		}
+		if err := removeAll(old); err != nil {
+			if copied {
+				removeAll(target)
+			}
+			say("  Couldn't move %s to its new name %s: %v", name, newName, lockedHint(err))
+			out = append(out, name)
+			continue
+		}
+		say("  Renamed plugin: %s is now %s", name, newName)
+		if !containsFold(out, newName) {
+			out = append(out, newName)
+		}
+		if !containsFold(renamed, newName) {
+			renamed = append(renamed, newName)
+		}
+	}
+	return out, renamed
+}
+
+// The same for the kit's plugins folder, so running the kit again doesn't bring the old folder back.
+func moveRenamedKitPlugins(kitPlugins string, published map[string]string) {
+	if kitPlugins == "" {
+		return
+	}
+	entries, _ := os.ReadDir(kitPlugins)
+	for _, e := range entries {
+		newName, ok := renamedPlugins[strings.ToLower(e.Name())]
+		from := published[strings.ToLower(newName)]
+		if !ok || from == "" || !e.IsDir() {
+			continue
+		}
+		old := filepath.Join(kitPlugins, e.Name())
+		target := filepath.Join(kitPlugins, newName)
+		copied := false
+		if !exists(target) && !exists(target+".zip") {
+			if err := copyTree(from, target); err != nil {
+				removeAll(target)
+				say("  Couldn't move %s to its new name %s in %s: %v", e.Name(), newName, kitPlugins, err)
+				continue
+			}
+			copied = true
+		}
+		err := backupTree(old, "-kit")
+		if err == nil {
+			err = lockedHint(removeAll(old))
+		}
+		if err != nil {
+			if copied {
+				removeAll(target)
+			}
+			say("  Couldn't move %s to its new name %s in %s: %v", e.Name(), newName, kitPlugins, err)
+		}
+	}
 }
 
 // Swaps cordmuffin's own plugins for their newest published version and adds the CordmuffinUpdater plugin.
 // Plugins are matched by folder name; anything that isn't one of cordmuffin's plugins is never touched.
 // The copy in the kit's plugins folder is refreshed too, so running an old kit again doesn't undo an update.
-func syncCordmuffin(src, repoDir, kitPlugins string, added []string, fromMirror bool, given []string) (tracked, updated, extra, givenNow []string) {
+// addedNow is added with renamed plugins under their new names.
+func syncCordmuffin(src, repoDir, kitPlugins string, added []string, fromMirror bool, given []string) (addedNow, tracked, updated, extra, givenNow []string) {
 	dest := filepath.Join(src, "src", "userplugins")
 	published := repoPlugins(repoDir)
-	names := append([]string{}, added...)
-	givenNow = append([]string{}, given...)
-	for _, name := range added {
+	moveRenamedKitPlugins(kitPlugins, published)
+	addedNow, renamed := moveRenamedPlugins(dest, published, added, fromMirror)
+	names := append([]string{}, addedNow...)
+	givenNow = currentNames(given)
+	for _, name := range addedNow {
 		split, ok := splitPlugins[strings.ToLower(name)]
 		if !ok || containsFold(givenNow, split) {
 			continue
@@ -937,7 +1061,8 @@ func syncCordmuffin(src, repoDir, kitPlugins string, added []string, fromMirror 
 		if from == "" {
 			continue
 		}
-		if containsFold(names, split) {
+		// A plugin still under its old name because its rename failed counts as there, so it isn't added twice.
+		if containsFold(currentNames(names), split) {
 			givenNow = append(givenNow, split)
 			continue
 		}
@@ -1000,6 +1125,12 @@ func syncCordmuffin(src, repoDir, kitPlugins string, added []string, fromMirror 
 		}
 		updated = append(updated, name)
 	}
+	// A renamed plugin arrives as a fresh copy of its newest version, so the loop above never sees a change in it.
+	for _, name := range renamed {
+		if containsFold(tracked, name) && !containsFold(updated, name) {
+			updated = append(updated, name)
+		}
+	}
 	return
 }
 
@@ -1025,8 +1156,9 @@ func keepUpdater(src string, added []string) (extra []string) {
 	return nil
 }
 
-// Whether any of cordmuffin's plugins in the last build differ from the newest published ones, or a plugin split
-// off one of them is still owed (an older installer may have updated the original without adding it).
+// Whether any of cordmuffin's plugins in the last build differ from the newest published ones, one is still under
+// an old name, or a plugin split off one of them is still owed (an older installer may have updated the original
+// without adding it).
 func mirrorOutdated(repoDir string, given []string) bool {
 	published := repoPlugins(repoDir)
 	if _, ok := published[strings.ToLower(updaterPlugin)]; ok && !isDir(filepath.Join(mirrorDir(), updaterPlugin)) {
@@ -1039,6 +1171,12 @@ func mirrorOutdated(repoDir string, given []string) bool {
 			have[strings.ToLower(e.Name())] = true
 		}
 	}
+	for old, renamed := range renamedPlugins {
+		if _, ok := published[strings.ToLower(renamed)]; ok && have[old] {
+			return true
+		}
+	}
+	given = currentNames(given)
 	for from, split := range splitPlugins {
 		if _, ok := published[strings.ToLower(split)]; ok && have[from] && !have[strings.ToLower(split)] && !containsFold(given, split) {
 			return true
@@ -1449,7 +1587,7 @@ func build(opts buildOptions) (buildResult, error) {
 		}
 	} else {
 		res.cordmuffinSha = cm
-		res.tracked, res.updated, res.extra, res.given = syncCordmuffin(src, cordmuffinSrc(), opts.kitPlugins, res.added, opts.fromMirror, opts.given)
+		res.added, res.tracked, res.updated, res.extra, res.given = syncCordmuffin(src, cordmuffinSrc(), opts.kitPlugins, res.added, opts.fromMirror, opts.given)
 		for _, p := range res.updated {
 			say("  Updating plugin to its newest version: %s", p)
 		}
@@ -1468,11 +1606,11 @@ func build(opts buildOptions) (buildResult, error) {
 		return res, fmt.Errorf("%w: %w", errBuildFailed, err)
 	}
 	fmt.Println()
-	// The web version runs StreamTimeFarmer's second account inside Discord. Without it everything else still works.
-	say("Building the web version (for StreamTimeFarmer's second account)...")
+	// The web version runs StreamIdler's second account inside Discord. Without it everything else still works.
+	say("Building the web version (for StreamIdler's second account)...")
 	webBuilt := runStep(src, nodeDir, sha, "pnpm", "buildWeb", "--skip-extension") == nil
 	if !webBuilt {
-		say("  The web version didn't build. Everything else works; only StreamTimeFarmer's second account won't.")
+		say("  The web version didn't build. Everything else works; only StreamIdler's second account won't.")
 	}
 	fmt.Println()
 
@@ -1835,7 +1973,7 @@ func install() {
 	}
 	var added []string
 	for _, p := range res.added {
-		if !containsFold(carried, p) {
+		if !containsFold(carried, p) && !containsFold(currentNames(carried), p) {
 			added = append(added, p)
 		}
 	}
@@ -1843,7 +1981,7 @@ func install() {
 		fmt.Fprintf(&text, "\n\nPlugins added: %s\nTurn them on in Discord: User Settings, then Plugins.", strings.Join(added, ", "))
 	}
 	if len(carried) > 0 {
-		fmt.Fprintf(&text, "\n\nKept the plugins from your last install and copied them into the %q folder here: %s", pluginsFolder, strings.Join(carried, ", "))
+		fmt.Fprintf(&text, "\n\nKept the plugins from your last install and copied them into the %q folder here: %s", pluginsFolder, strings.Join(currentNames(carried), ", "))
 	}
 	if len(res.updated) > 0 {
 		fmt.Fprintf(&text, "\n\nUpdated to the newest version: %s", strings.Join(res.updated, ", "))
@@ -1924,7 +2062,8 @@ func carryOverPlugins(prev *installState, kitPlugins string) []string {
 	for _, e := range entries {
 		name := e.Name()
 		ext := strings.ToLower(filepath.Ext(name))
-		if strings.HasPrefix(name, ".") || isTempCopy(name) || have[pluginName(name)] ||
+		// A plugin under its old name isn't brought over next to the new one; the build renames it otherwise.
+		if strings.HasPrefix(name, ".") || isTempCopy(name) || have[pluginName(name)] || have[strings.ToLower(currentName(pluginName(name)))] ||
 			!e.IsDir() && ext != ".zip" && ext != ".ts" && ext != ".tsx" {
 			continue
 		}
