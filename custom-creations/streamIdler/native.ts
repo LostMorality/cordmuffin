@@ -6,17 +6,19 @@
 
 import { ChildProcess, spawn } from "child_process";
 import { createHash } from "crypto";
-import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, powerSaveBlocker, screen, session } from "electron";
+import { app, BrowserWindow, ipcMain, IpcMainEvent, IpcMainInvokeEvent, powerSaveBlocker, screen, session } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "fs";
 import { isAbsolute, join } from "path";
 
 import { VIEWER_AGENT } from "./viewerAgent";
 
 // The stream farm's second account runs here: Discord's web app in a hidden window with its own separate login, with
-// Equicord's web build loaded into it so the same StreamTimeFarmer runs there as the viewer.
+// Equicord's web build loaded into it so StreamIdler's viewer half runs there.
 
 // Each main account keeps its own second-account login. Logins made before that (when the stream farm was part of
-// GameTimeSpoof) live in the old shared storage, and the accounts that made them keep using it.
+// GameTimeSpoof) live in the old shared storage, and the accounts that made them keep using it. These names, the code
+// channel and the file names below date from when the plugin was called StreamTimeFarmer; renaming them would log
+// everyone's second account out.
 const LEGACY_PARTITION = "persist:gametimespoof-second-account";
 const partitionFor = (login: string) => /^\d{17,20}$/.test(login) ? `persist:streamtimefarmer-second-${login}` : LEGACY_PARTITION;
 const CODE_CHANNEL = "StreamTimeFarmer_secondAccountCode";
@@ -55,7 +57,7 @@ function GM_xmlhttpRequest(o) {
 // look like the user's own. This keeps both quiet inside that window: the account still receives everything, it just
 // doesn't announce it here. Injected ahead of the web build so it covers the login page too. The page's own
 // Notification is kept aside the first time, so turning the setting off can put it back without a reload.
-const LOUD_KEY = "__streamTimeFarmerLoud";
+const LOUD_KEY = "__streamIdlerLoud";
 const SILENCE = `(() => {
     const quiet = () => Promise.resolve();
     try {
@@ -178,7 +180,7 @@ function downloadWeb(force = false): Promise<string> {
         } catch (e: any) {
             failures++;
             failedAt = Date.now();
-            console.warn("[StreamTimeFarmer] Couldn't download Equicord for the second account's window:", e);
+            console.warn("[StreamIdler] Couldn't download Equicord for the second account's window:", e);
             failedWhy = "Couldn't download what your second account needs. Check your internet and try again.";
             // An older copy still works, so a failed refresh isn't a failure.
             return existsSync(target) ? "" : failedWhy;
@@ -232,7 +234,7 @@ function isDiscord(url: string) {
 }
 
 // Only the second account's own window gets the code, and only while it's showing Discord (not an error page).
-ipcMain.on(CODE_CHANNEL, e => {
+function serveCode(e: IpcMainEvent) {
     if (!win || win.isDestroyed() || e.sender !== win.webContents) {
         e.returnValue = "";
         return;
@@ -257,14 +259,25 @@ ipcMain.on(CODE_CHANNEL, e => {
         if (path) build = `(function () {\n${USERSCRIPT_SHIM}\n${readFileSync(path, "utf8")}\n})();`;
     } catch (e) {
         // This answer has to arrive whatever happens: the page waits for it before it does anything.
-        console.warn("[StreamTimeFarmer] Couldn't read Equicord for the second account's window:", e);
+        console.warn("[StreamIdler] Couldn't read Equicord for the second account's window:", e);
     }
     // Silencing goes first, so it still applies while the window is only showing the login page. The agent goes last
     // and waits for Equicord to boot; it bows out by itself if this build already contains the plugin.
     e.returnValue = (quiet ? SILENCE : "") + build + (build ? `\n${VIEWER_AGENT}` : "");
-});
+}
+
+// An old StreamTimeFarmer folder left next to this one registers the same channel and answers it with "" for a window
+// it doesn't know, which would win over this answer. So the channel is taken over each time this side builds its
+// window: from then on only this answer is given.
+function claimCodeChannel() {
+    ipcMain.removeAllListeners(CODE_CHANNEL);
+    ipcMain.on(CODE_CHANNEL, serveCode);
+}
+
+claimCodeChannel();
 
 function create(partition: string) {
+    claimCodeChannel();
     const ses = session.fromPartition(partition);
     // The web app needs the microphone to join a call (it stays muted). Desktop notifications are allowed only while
     // Quiet Second Account is off; `quiet` is read on every check, so toggling it applies without reopening the window.
@@ -281,7 +294,7 @@ function create(partition: string) {
         show: false,
         width: 480,
         height: 720,
-        title: "Second account (StreamTimeFarmer)",
+        title: "Second account (StreamIdler)",
         minWidth: MIN_WIDTH,
         minHeight: MIN_HEIGHT,
         autoHideMenuBar: true,
@@ -407,7 +420,7 @@ export async function signOutSecondAccount(_: IpcMainInvokeEvent, login = "") {
     try {
         await session.fromPartition(partitionFor(login)).clearStorageData();
     } catch (e) {
-        console.warn("[StreamTimeFarmer] Couldn't clear the second account's login:", e);
+        console.warn("[StreamIdler] Couldn't clear the second account's login:", e);
     }
 }
 
@@ -428,7 +441,7 @@ export async function secondAccountEval(_: IpcMainInvokeEvent, code: string): Pr
     try {
         return await Promise.race([contents.executeJavaScript(code, true), gaveUp]);
     } catch (e) {
-        console.warn("[StreamTimeFarmer] Second account check failed:", e);
+        console.warn("[StreamIdler] Second account check failed:", e);
         return null;
     } finally {
         clearTimeout(timeout);
@@ -547,7 +560,7 @@ $note.Height = 26
 $note.TextAlign = "MiddleCenter"
 $note.ForeColor = [Drawing.Color]::FromArgb(148, 155, 164)
 $note.Font = New-Object Drawing.Font "Segoe UI", 10
-$note.Text = "StreamTimeFarmer is keeping your stream going"
+$note.Text = "StreamIdler is keeping your stream going"
 $clock = New-Object Windows.Forms.Label
 $clock.Dock = "Bottom"
 $clock.Height = 64
@@ -702,7 +715,7 @@ export function startFarmWindow(_: IpcMainInvokeEvent, title: string, imageUrl =
             stdio: "ignore",
             env: {
                 ...process.env,
-                STF_TITLE: String(title).slice(0, 120) || "StreamTimeFarmer",
+                STF_TITLE: String(title).slice(0, 120) || "StreamIdler",
                 STF_IMAGE: /^https:\/\/cdn\.discordapp\.com\//.test(imageUrl) ? imageUrl : "",
                 STF_STARTED: String(Number.isFinite(startedAt) ? Math.floor(startedAt) : Date.now()),
                 STF_PARENT: String(process.pid),
