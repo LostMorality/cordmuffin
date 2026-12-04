@@ -9,12 +9,17 @@ import { RestAPI, UserStore } from "@webpack/common";
 
 import { settings } from ".";
 
-const logger = new Logger("GameTimeSpoof");
+const logger = new Logger("GameIdler");
 
 const DAY_MS = 24 * 3_600_000;
 const FORGET_AFTER_MS = 72 * 3_600_000;
 // A rise seen this soon after the last look pins the update time closely enough to show.
 const SEEN_WITHIN_MS = 3 * 3_600_000;
+// Hours only count while games really run, so one daily update adds at most 24 h per game idled side by side;
+// 240 h a day leaves room for ten at once. Games jump further only by what Add Games still has waiting.
+// Anything past that, or any drop, is a bad reading (a glitch or a stale cache), not Discord's daily update.
+const MAX_HOURS_PER_DAY = 240;
+const MAX_GAMES_PER_DAY = 200;
 
 export type BadgeKind = "time" | "variety";
 
@@ -73,11 +78,33 @@ function learnFromRanks(raw: RawBadge[]) {
     if (!known || newest > known.learnedAt) settings.store.updateClock = { minuteUtc: minuteOfDay(newest), learnedAt: newest };
 }
 
+// A reading that fails the check is only trusted once the next look shows exactly the same numbers again.
+let doubted: { hours: number | null; games: number | null; } | null = null;
+
+function impossibleJump(last: SeenBadges, hours: number | null, games: number | null, now: number) {
+    const days = Math.max(1, Math.ceil((now - last.at) / DAY_MS));
+    const waitingGames = savedPending().reduce((sum, e) => sum + e.games, 0);
+    const hoursRise = hours != null && last.hours != null ? hours - last.hours : 0;
+    const gamesRise = games != null && last.games != null ? games - last.games : 0;
+    return hoursRise < 0 || gamesRise < 0
+        || hoursRise > MAX_HOURS_PER_DAY * days
+        || gamesRise > MAX_GAMES_PER_DAY * days + waitingGames;
+}
+
 // A count that went up between two looks means the daily update ran in between.
 function learnFromChange(result: Partial<Record<BadgeKind, BadgeProgress>>, now: number) {
     const hours = result.time?.current ?? null;
     const games = result.variety?.current ?? null;
     const last = settings.store.lastSeen;
+    if (last && impossibleJump(last, hours, games, now)) {
+        const confirmed = doubted?.hours === hours && doubted?.games === games;
+        doubted = confirmed ? null : { hours, games };
+        if (!confirmed) logger.warn("Ignoring a badge reading that jumped too far", { last, hours, games });
+        // Confirmed means the new numbers are real, but the jump still says nothing about when the update ran.
+        if (confirmed) settings.store.lastSeen = { hours, games, at: now };
+        return;
+    }
+    doubted = null;
     if (last && now - last.at <= SEEN_WITHIN_MS) {
         const rose = (hours != null && last.hours != null && hours > last.hours) || (games != null && last.games != null && games > last.games);
         const known = settings.store.updateClock;
@@ -175,7 +202,7 @@ export function recordCredit(hours: number, games: number, badges: Badges | null
         at: Date.now(),
         hours,
         games,
-        baseHours: badges?.time && pending ? badges.time.current + Math.floor(pending.hours) : null,
+        baseHours: hours > 0 && badges?.time && pending ? badges.time.current + Math.floor(pending.hours) : null,
         baseGames: badges?.variety && pending ? badges.variety.current + pending.games : null
     }];
 }
