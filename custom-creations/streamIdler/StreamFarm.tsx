@@ -230,10 +230,6 @@ function StreamFarmPanel() {
                 below, then press Call. This account streams a small hidden window, and the other account joins and
                 watches, muted and deafened. Hang up to end it.
             </Paragraph>
-            <Paragraph>
-                Discord only counts streaming that really happens, as it happens: an hour of the farm running and being
-                watched adds about an hour. Nothing can add time faster.
-            </Paragraph>
 
             <TrackingWarning />
 
