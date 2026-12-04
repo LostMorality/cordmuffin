@@ -6,23 +6,29 @@
 
 import "./styles.css";
 
-import { definePluginSettings, SettingsStore } from "@api/Settings";
+import * as DataStore from "@api/DataStore";
+import { plugins as allPlugins, stopPlugin } from "@api/PluginManager";
+import { definePluginSettings, migratePluginSettings, Settings, SettingsStore } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 import { FluxDispatcher } from "@webpack/common";
 
-import { AddTimePanel, openAddStreamTime, startAddTime, stopAddTime } from "./addTime";
 import { enterAfk, exitAfk } from "./afk";
 import { mountCallWidget, unmountCallWidget } from "./CallWidget";
 import { startKeepAwake, stopKeepAwake, syncKeepAwake } from "./keepAwake";
-import { currentUserId, migrateLegacy, migrateRandomSource, profile, type StreamProfile, updateProfile } from "./profile";
+import { currentUserId, migrateLegacy, migrateRandomSource, profile, profileFor, type StreamProfile, type StreamRole, updateProfile, updateProfileFor } from "./profile";
 import { applySecondPresence, startSecondAccount, stopSecondAccount, syncQuietSecondAccount } from "./secondAccount";
 import { startSoundMute, stopSoundMute } from "./sounds";
 import { noteConnect, noteReports, refreshGoLive, startStreamFarm, stopStreamFarm, streamStatus, takePendingHangUp } from "./stream";
 import { StreamFarm } from "./StreamFarm";
+import { showNotice } from "./toast";
 import { allowTracking, loadConsents, startReportWatch, stopConsents, stopReportWatch, trackingState } from "./tracking";
 
-const logger = new Logger("StreamTimeFarmer");
+const NAME = "StreamIdler";
+// The plugin's name until December 2026.
+const OLD_NAME = "StreamTimeFarmer";
+
+const logger = new Logger(NAME);
 
 export const settings = definePluginSettings({
     streamFarm: {
@@ -72,25 +78,15 @@ export const settings = definePluginSettings({
         description: "Hide the farm window's taskbar button and let clicks pass through it. This builds a small helper in the Farm Folder that antivirus often flags as suspicious, so add that folder to your exclusions first.",
         default: false
     },
-    addTimeAnySource: {
-        type: OptionType.BOOLEAN,
-        description: "Let Add Streaming Time send while the farm streams your screen or a window you picked, not only its own window. Your second account sees whatever is streamed.",
-        default: false
-    },
-    partTimeStreaming: {
-        type: OptionType.BOOLEAN,
-        description: "While an Add Streaming Time job runs, only go live for a few minutes around each hourly send and close the farm window in between. Discord only counts one report an hour, so the job adds the same time. The farm's own counter stops adding up while it rests.",
-        default: false
-    },
     reportEvery: {
         type: OptionType.SELECT,
-        description: "How often the farm restarts the stream to send Discord its time.",
+        description: "How often the farm restarts the stream to send Discord the time streamed so far. \"Only on hang up\" sends it once, when you hang up or close Discord, so a crash can lose more.",
         options: [
             { label: "Every 30 minutes", value: 30 },
             { label: "Every hour", value: 60, default: true },
             { label: "Every 2 hours", value: 120 },
             { label: "Every 4 hours", value: 240 },
-            { label: "Never (only when you hang up)", value: 0 }
+            { label: "Only on hang up", value: 0 }
         ]
     },
     afkMode: {
@@ -105,19 +101,10 @@ export const settings = definePluginSettings({
         default: true,
         hidden: true
     },
-    addTime: {
-        type: OptionType.COMPONENT,
-        component: () => <AddTimePanel />
-    },
-    jobBoxSpot: {
-        type: OptionType.CUSTOM,
-        default: null as { right: number; top: number; } | null,
-        description: ""
-    },
-    jobBoxSmall: {
+    showRenameNotice: {
         type: OptionType.BOOLEAN,
-        description: "The Add Streaming Time progress box is minimized.",
-        default: true,
+        description: "Tell the user once that StreamTimeFarmer was renamed and Add Streaming Time removed.",
+        default: false,
         hidden: true
     },
     profiles: {
@@ -127,50 +114,122 @@ export const settings = definePluginSettings({
     }
 });
 
-// The stream farm used to be part of GameTimeSpoof. Its settings move over once, before plugins start, and if it was
-// in use there this plugin starts turned on, so the update doesn't switch it off.
+// The stream farm used to be part of GameTimeSpoof, which is called GameIdler now. Its settings move over once,
+// before plugins start, and if it was in use there this plugin starts turned on, so the update doesn't switch it off.
+// GameIdler renames its own settings when its file loads, which can be before or after this one, so leftovers are
+// looked for under both names.
 const MOVED: Record<string, string> = { streamMute: "muteMic", streamDeafen: "deafenBoth", streamWidget: "callWidget", streamProfiles: "profiles" };
 
 function moveFromGameTimeSpoof() {
     const { plugins } = SettingsStore.plain;
-    const old = plugins.GameTimeSpoof;
-    const keys = old ? Object.keys(old).filter(k => k.startsWith("stream")) : [];
-    if (!keys.length) return;
+    for (const from of ["GameIdler", "GameTimeSpoof"]) {
+        const old = plugins[from];
+        const keys = old ? Object.keys(old).filter(k => k.startsWith("stream")) : [];
+        if (!keys.length) continue;
 
-    const mine = plugins.StreamTimeFarmer ??= { enabled: false };
-    for (const key of keys) {
-        // Keys from before the settings were per account keep their names; migrateLegacy sorts them out on start.
-        const to = MOVED[key] ?? key;
-        if (!Object.hasOwn(mine, to)) mine[to] = old[key];
-        delete old[key];
+        const mine = plugins[NAME] ??= { enabled: false };
+        for (const key of keys) {
+            // Keys from before the settings were per account keep their names; migrateLegacy sorts them out on start.
+            const to = MOVED[key] ?? key;
+            if (!Object.hasOwn(mine, to)) mine[to] = old[key];
+            delete old[key];
+        }
+
+        const profiles = Object.values(mine.profiles ?? {}) as Partial<StreamProfile>[];
+        const used = profiles.some(p => p.role && p.role !== "off" || p.hostSecond || p.account)
+            || mine.streamRole && mine.streamRole !== "off" || !!mine.streamHostSecond;
+        if (used && old.enabled) mine.enabled = true;
+        SettingsStore.markAsChanged();
+        logger.info(`Moved the stream farm's settings over from ${from}`);
     }
-
-    const profiles = Object.values(mine.profiles ?? {}) as Partial<StreamProfile>[];
-    const used = profiles.some(p => p.role && p.role !== "off" || p.hostSecond || p.account)
-        || mine.streamRole && mine.streamRole !== "off" || !!mine.streamHostSecond;
-    if (used && old.enabled) mine.enabled = true;
-    SettingsStore.markAsChanged();
-    logger.info("Moved the stream farm's settings over from GameTimeSpoof");
 }
 
 // Deafening used to be the viewer's alone, so the old key keeps its answer when it becomes the one for both accounts.
 function renameDeafenSetting() {
-    const mine = SettingsStore.plain.plugins?.StreamTimeFarmer;
+    const mine = SettingsStore.plain.plugins?.[NAME];
     if (!mine || !Object.hasOwn(mine, "deafenViewer")) return;
     if (!Object.hasOwn(mine, "deafenBoth")) mine.deafenBoth = mine.deafenViewer;
     delete mine.deafenViewer;
     SettingsStore.markAsChanged();
 }
 
-try {
+// Settings of the removed Add Streaming Time.
+const DROPPED = ["addTimeAnySource", "partTimeStreaming", "jobBoxSpot", "jobBoxSmall"];
+
+// The rename goes first: the moves below create this plugin's settings, after which nothing would be renamed.
+function moveSettings() {
+    const { plugins } = SettingsStore.plain;
+    const old = NAME in plugins ? null : plugins[OLD_NAME];
+    migratePluginSettings(NAME, OLD_NAME);
     moveFromGameTimeSpoof();
     renameDeafenSetting();
-} catch (e) {
-    logger.error("Couldn't move the stream farm's settings over from GameTimeSpoof", e);
+    const mine = plugins[NAME];
+    if (!mine) return;
+    const dropped = DROPPED.filter(key => Object.hasOwn(mine, key));
+    for (const key of dropped) delete mine[key];
+    // Only someone who had StreamTimeFarmer on or set up hears about the rename; a new user has nothing to be told.
+    const renamed = !!old && (!!old.enabled || Object.keys(old.profiles ?? {}).length > 0);
+    if (renamed) mine.showRenameNotice = true;
+    if (dropped.length || renamed) SettingsStore.markAsChanged();
 }
 
+try {
+    moveSettings();
+} catch (e) {
+    logger.error("Couldn't move the stream farm's settings over", e);
+}
+
+const RENAME_NOTICE = "StreamTimeFarmer is now StreamIdler. Discord only counts streaming that really happens now, so Add Streaming Time was removed. The stream farm still works and counts in real time.";
+const OLD_COPY_NOTICE = "An old copy of StreamTimeFarmer is still installed. Delete its folder.";
+
 let active = false;
+let startRun = 0;
 export const pluginActive = () => active;
+
+// A StreamTimeFarmer folder left behind next to this one would run a second farm in the same call. It's stopped if it
+// already started, and switched off so it doesn't start later in this launch or the next.
+let oldCopyNoted = false;
+function stopOldCopy() {
+    const old = allPlugins[OLD_NAME];
+    if (!old) return;
+    try {
+        if (old.started) stopPlugin(old);
+        const saved = Settings.plugins[OLD_NAME];
+        if (saved?.enabled) saved.enabled = false;
+    } catch (e) {
+        logger.error("Couldn't stop the old StreamTimeFarmer", e);
+    }
+    if (oldCopyNoted) return;
+    oldCopyNoted = true;
+    showNotice(OLD_COPY_NOTICE, "critical", NAME, true);
+}
+
+// Add Streaming Time is gone. A job it left running had switched the farm to Call for its account, and stopping the
+// job switched that back, so that's done here before its saved data is deleted. Once per page load is enough.
+// The farm only starts after this, so a leftover job can't make it call or join for a moment first.
+const ADD_TIME_JOB = "AddStreamTime_job";
+const ADD_TIME_KEYS = [ADD_TIME_JOB, "AddStreamTime_report", "AddStreamTime_log", "AddStreamTime_scheduler", "StreamBoost_ledger"];
+const ROLES: readonly StreamRole[] = ["off", "streamer", "viewer"];
+let addTimeCleared = false;
+
+function restoreRoleBefore(userId: string, roleBefore: StreamRole) {
+    if (roleBefore === "streamer" || profileFor(userId).role !== "streamer") return;
+    updateProfileFor(userId, { role: roleBefore });
+    logger.info("Put the farm back the way it was before the Add Streaming Time job");
+}
+
+async function clearAddTime() {
+    if (addTimeCleared) return;
+    addTimeCleared = true;
+    try {
+        const job = await DataStore.get(ADD_TIME_JOB);
+        if (job && typeof job.userId === "string" && job.userId && ROLES.includes(job.roleBefore)) restoreRoleBefore(job.userId, job.roleBefore);
+        await DataStore.delMany(ADD_TIME_KEYS);
+    } catch (e) {
+        addTimeCleared = false;
+        logger.error("Couldn't clear what Add Streaming Time left behind", e);
+    }
+}
 
 // Switching accounts doesn't reload Discord, so the stream farm and second account restart for whoever is logged in
 // now. Both run outside Discord's dispatch, since stopping leaves the call, which dispatches too.
@@ -225,15 +284,11 @@ function unhookReports() {
 }
 
 export default definePlugin({
-    name: "StreamTimeFarmer",
-    description: "Streams its own window (optionally shown as a game) to a second account of yours, logged in right inside Discord, so your Streaming badge time keeps counting.",
+    name: "StreamIdler",
+    description: "Streams a small hidden window to a second account of yours, logged in right inside Discord, so your Streaming badge counts the time it's really watched. Discord counts it as it happens: an hour watched is an hour on the badge.",
     tags: ["Voice", "Fun"],
     authors: [{ name: "nolifepops", id: 221807880053981184n }],
     settings,
-
-    toolboxActions: {
-        "Add Streaming Time": () => openAddStreamTime()
-    },
 
     // Read by the streaming Discord when this one runs as its second account.
     streamFarmStatus: () => streamStatus(),
@@ -243,6 +298,7 @@ export default definePlugin({
 
     start() {
         active = true;
+        stopOldCopy();
         streamUser = currentUserId();
         migrateLegacy(streamUser);
         try {
@@ -259,18 +315,24 @@ export default definePlugin({
         startSoundMute();
         stopNotingReports = noteReports();
         loadTracking();
-        startStreamFarm();
-        syncQuietSecondAccount();
-        startSecondAccount();
+        const run = ++startRun;
+        void clearAddTime().finally(() => {
+            if (!active || run !== startRun) return;
+            startStreamFarm();
+            syncQuietSecondAccount();
+            startSecondAccount();
+        });
         mountCallWidget();
         if (settings.store.afkMode) enterAfk();
         startKeepAwake();
-        startAddTime();
+        if (settings.store.showRenameNotice) {
+            settings.store.showRenameNotice = false;
+            showNotice(RENAME_NOTICE, "default", NAME, true);
+        }
     },
 
     stop() {
         active = false;
-        stopAddTime();
         stopKeepAwake();
         FluxDispatcher.unsubscribe("CONNECTION_OPEN", noteConnect);
         FluxDispatcher.unsubscribe("CONNECTION_OPEN", followAccount);
