@@ -11,13 +11,8 @@ const KEEP_RUNS = 25;
 // A session ending this long before the run started was dated into the past.
 const BACKDATED_AFTER_MS = 60_000;
 
-export type RunKind = "add" | "test";
+export type RunKind = "add";
 export type RunStatus = "done" | "stopped" | "failed" | "no answer";
-
-export interface TestPart {
-    hours: number;
-    endsHoursAgo: number;
-}
 
 export interface RunEntry {
     at: number;
@@ -34,13 +29,14 @@ export interface RunEntry {
     baseHours: number | null;
     baseGames: number | null;
     waitingHours: number | null;
+    // Only set by GameTimeSpoof's removed session test: whether idling or real-game reporting was on.
     spoofing: boolean | null;
-    parts: TestPart[] | null;
 }
 
 // Items read through settings.store come back wrapped, so every saved entry is copied into a plain object first.
+// Runs of GameTimeSpoof's removed session test are left out.
 export function savedRuns(): RunEntry[] {
-    return (settings.store.runLog ?? []).map(r => ({
+    return (settings.store.runLog ?? []).filter(r => r.kind === "add").map(r => ({
         at: r.at,
         kind: r.kind,
         games: r.games,
@@ -55,8 +51,7 @@ export function savedRuns(): RunEntry[] {
         baseHours: r.baseHours,
         baseGames: r.baseGames,
         waitingHours: r.waitingHours ?? null,
-        spoofing: r.spoofing ?? null,
-        parts: r.parts ? r.parts.map(p => ({ hours: p.hours, endsHoursAgo: p.endsHoursAgo })) : null
+        spoofing: r.spoofing ?? null
     }));
 }
 
@@ -71,10 +66,8 @@ export interface RunInfo {
     baseHours: number | null;
     baseGames: number | null;
     waitingHours: number | null;
-    spoofing: boolean | null;
     status: RunStatus;
     httpStatus: number | null;
-    parts: TestPart[] | null;
 }
 
 export function logRun(run: RunInfo) {
@@ -105,8 +98,7 @@ export function logRun(run: RunInfo) {
         baseHours: run.baseHours,
         baseGames: run.baseGames,
         waitingHours: run.waitingHours,
-        spoofing: run.spoofing,
-        parts: run.parts
+        spoofing: null
     };
     settings.store.runLog = [...savedRuns(), entry].slice(-KEEP_RUNS);
 }
