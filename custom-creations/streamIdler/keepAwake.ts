@@ -11,8 +11,8 @@ import { settings } from ".";
 import { afkActive } from "./afk";
 import { streamFarmRunning } from "./stream";
 
-const logger = new Logger("StreamTimeFarmer");
-const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamTimeFarmer as PluginNative<typeof import("./native")> : null;
+const logger = new Logger("StreamIdler");
+const Native = IS_DISCORD_DESKTOP ? VencordNative.pluginHelpers.StreamIdler as PluginNative<typeof import("./native")> : null;
 const CHECK_MS = 5000;
 
 let timer: ReturnType<typeof setInterval> | undefined;
