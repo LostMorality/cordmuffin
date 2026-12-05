@@ -19,6 +19,7 @@ Extra plugins for [Equicord](https://github.com/Equicord/Equicord), a mod for th
 
 | Plugin | Added | What it does |
 |---|---|---|
+| [HDRStreamFix](#hdrstreamfix) | Dec 5 | Makes streams from a Windows HDR screen look exactly like your screen: not too bright, washed out or oversaturated. |
 | [SoundboardCloner](#soundboardcloner) | Nov 22 | Copies soundboard sounds from any server into yours in bulk, or saves them to your PC. |
 | [Autocorrect](#autocorrect) | Nov 21 | Phone-style autocorrect: suggestions over the word you type, typos fixed when you press space. |
 | [NoQuestsOnStartup](#noquestsonstartup) | Nov 18 | Stops Discord opening the Quests page every time it starts. |
@@ -55,6 +56,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [OfficialCustomTypingIndicator](#officialcustomtypingindicator) ⚠ | Set Discord's own Nitro custom typing indicator from desktop. Phone users see it with no plugin. |
 | [Discrub Loader](#discrub-loader) ⚠ | Opens Discrub inside Discord to export, search and clean up your messages. |
 | [NoQuestsOnStartup](#noquestsonstartup) | Stops Discord opening the Quests page every time it starts. |
+| [HDRStreamFix](#hdrstreamfix) | Makes streams from a Windows HDR screen look exactly like your screen. Tunes itself to each monitor. |
 
 **Badges & quests**
 
@@ -1128,6 +1130,53 @@ A new version starts after Discord reloads. If it won't start, the plugin goes b
 
 > [!NOTE]
 > Discrub is by [Prather Bytecraft](https://github.com/pratherbytecraft) and is their trademark. This plugin is unofficial and not made or supported by them: it downloads their official build and changes nothing. Please don't send them support requests about it. [Support them on Ko-fi](https://ko-fi.com/prathercc).
+
+---
+
+### HDRStreamFix
+
+`hdrStreamFix` · Off by default · Windows only
+
+**Connects to:** nothing. **Changes on your PC:** Discord's `discord_voice.node` (a backup of the original is kept next to it, and turning the plugin off puts it back).
+
+If you stream from a Windows HDR screen, viewers usually get a picture that's too bright, washed out or oversaturated. HDRStreamFix makes the stream look exactly like your screen. It reads each of your monitors' brightness levels from Windows and tunes itself to them, so there's nothing to set up.
+
+<img src="docs/hdr-stream-fix.png" alt="A colour test pattern three times: on the streamer's screen, as viewers see it without the plugin (too bright, whites blown out), and with HDRStreamFix (the same as the screen)" width="520">
+
+<img src="docs/hdr-stream-fix-settings.png" alt="HDRStreamFix settings: HDR screen sharing, Match my screen, Stream brightness, Bright highlights, Clips too, and the detected monitor" width="520">
+
+**What it does**
+- Turns on Discord's own HDR screen capture, which Discord keeps switched off for most people.
+- Swaps Discord's HDR colour conversion for an exact one. Discord's own version brightens dark areas and pushes colours up to 1.4x.
+- Reads every monitor's HDR state, normal white level (the **SDR content brightness** slider in Windows) and peak brightness, plus which graphics card it's on.
+- With several HDR monitors, each one gets its own settings and the one you share is picked by itself (up to four, as long as their brightest levels differ).
+- SDR monitors need no fix, so streams from them stay exactly as Discord makes them.
+- Works for Discord Clips too (setting **Clips too**).
+
+<details>
+<summary><b>Settings</b></summary>
+
+- **HDR screen sharing:** fix the colours (default), fix them only on graphics cards Discord supports, or leave Discord alone.
+- **Match my screen:** the exact conversion. Turn it off to keep Discord's own look while still using HDR capture.
+- **Stream brightness:** 100% is exactly your screen. Only change it if you want the stream brighter or darker on purpose.
+- **Bright highlights:** a stream can't be brighter than normal white. Off (default) matches the screen exactly; the other choices squeeze brighter spots in, which keeps detail but makes whites slightly dimmer. Only matters on monitors brighter than their normal white.
+- The bottom of the page shows what it found for each monitor. **Check screens again** reads them again, for example after you move the Windows brightness slider.
+
+</details>
+
+<details>
+<summary><b>Things to know</b></summary>
+
+- Viewers still get a normal stream. Discord streams can't carry HDR; this makes the normal picture match your screen.
+- Changes take effect after a Discord restart. The settings page offers one when it's needed.
+- After a Discord update, the fix applies itself again on the next start. If Discord's file looks different, it's left alone and the settings page says so.
+- If Windows can't be asked about your monitors, it uses the levels Discord wrote in its own logs. If those are missing too, colours are still fixed but brightness stays at Discord's level.
+- Measured on a real stream to a second account: on average within 0.3 of 255 of the screen, 99.9% of pixels within 1 of 255. Sharp edges between strong colours still soften a little, as in any video stream.
+- If you move the Windows **SDR content brightness** slider (on HDR laptops that's the normal brightness slider), press **Check screens again** so the stream follows.
+- Monitors are read with a short, hidden PowerShell call that only reads display information.
+- To remove the plugin, turn it off and restart Discord first. That puts Discord's original file back; deleting the folder while it's on leaves the fix in place until Discord updates.
+
+</details>
 
 ---
 
