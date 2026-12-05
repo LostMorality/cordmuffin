@@ -2,6 +2,11 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2026-12-05
+
+### New plugins
+- New plugin: HDRStreamFix. If you stream from a Windows HDR screen, viewers see exactly what you see instead of a too-bright, washed-out or oversaturated picture. It reads each monitor's brightness from Windows, so there's nothing to set up. Off by default.
+
 ## 2026-12-04
 
 ### New plugins
