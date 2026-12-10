@@ -2,6 +2,11 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2026-12-10
+
+### Removed
+- NoQuestsOnStartup is gone. Discord stopped opening the Quests page on startup, so there's nothing left for it to block. If you have it, you can delete its folder.
+
 ## 2026-12-05
 
 ### New plugins
