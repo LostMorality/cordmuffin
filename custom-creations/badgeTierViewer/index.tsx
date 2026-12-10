@@ -361,18 +361,19 @@ export default definePlugin({
         },
         {
             find: 'parentComponent:"BadgeDirectoryModal"',
-            replacement: [
-                {
-                    // Rarity tag: show it for the previewed tier too.
-                    match: /(\i)\.owned(&&\i!==\i\.\i\.COMMON&&null!=\i)/,
-                    replace: "$self.isShown($1)$2"
-                },
-                {
-                    // Analytics: report the tier you actually have, never the one being previewed.
-                    match: /(function \i\((\i)\)\{)(let\{actionName:\i,badge:\i,displayedUserId:)/,
-                    replace: "$1$2=$self.realBadgeProps($2);$3"
-                }
-            ]
+            replacement: {
+                // Rarity tag: show it for the previewed tier too.
+                match: /(\i)\.owned(&&\i!==\i\.\i\.COMMON&&null!=\i)/,
+                replace: "$self.isShown($1)$2"
+            }
+        },
+        {
+            // Analytics: report the tier you actually have, never the one being previewed.
+            find: ".BADGE_DIRECTORY_ACTION,{badge_action",
+            replacement: {
+                match: /(function \i\((\i)\)\{)(let\{actionName:\i,badge:\i,displayedUserId:)/,
+                replace: "$1$2=$self.realBadgeProps($2);$3"
+            }
         },
         {
             // Title helper shared by the badge views: show the previewed tier's name even when it isn't unlocked.
