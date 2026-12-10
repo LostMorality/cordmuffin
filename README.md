@@ -22,7 +22,6 @@ Extra plugins for [Equicord](https://github.com/Equicord/Equicord), a mod for th
 | [HDRStreamFix](#hdrstreamfix) | Dec 5 | Makes streams from a Windows HDR screen look exactly like your screen: not too bright, washed out or oversaturated. |
 | [SoundboardCloner](#soundboardcloner) | Nov 22 | Copies soundboard sounds from any server into yours in bulk, or saves them to your PC. |
 | [Autocorrect](#autocorrect) | Nov 21 | Phone-style autocorrect: suggestions over the word you type, typos fixed when you press space. |
-| [NoQuestsOnStartup](#noquestsonstartup) | Nov 18 | Stops Discord opening the Quests page every time it starts. |
 
 ---
 
@@ -55,7 +54,6 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [TranslateItAll](#translateitall) | Translates messages with Google or Yandex Translate. No API key needed. |
 | [OfficialCustomTypingIndicator](#officialcustomtypingindicator) ⚠ | Set Discord's own Nitro custom typing indicator from desktop. Phone users see it with no plugin. |
 | [Discrub Loader](#discrub-loader) ⚠ | Opens Discrub inside Discord to export, search and clean up your messages. |
-| [NoQuestsOnStartup](#noquestsonstartup) | Stops Discord opening the Quests page every time it starts. |
 | [HDRStreamFix](#hdrstreamfix) | Makes streams from a Windows HDR screen look exactly like your screen. Tunes itself to each monitor. |
 
 **Badges & quests**
@@ -1026,29 +1024,6 @@ Lets you set Discord's own [Custom Typing Indicator](https://support.discord.com
 - Discord's code has 5 more that aren't announced yet: purring, chirping, keysmashing, thinking, squeaking. Some phones may not show those.
 - **Surprise me** only uses the announced words.
 - If saving says **"Discord didn't save it"** while you have full Nitro, Discord may want a newer app version than the plugin sends. [Open an issue](#issues) so it can be bumped.
-
-</details>
-
----
-
-### NoQuestsOnStartup
-
-`noQuestsOnStartup` · Off by default
-
-**Connects to:** nothing.
-
-Some accounts land on the Quests page every time Discord starts or reloads. This plugin turns that off, so Discord opens where it normally would.
-
-**What it does**
-- Turns off the experiment's "open Quests on start" switch.
-- Turns off the startup check that acts on that switch.
-- Leaves everything else about quests alone. The Quests page, quest bar and QuestRunner work as before.
-
-<details><summary><b>Things to know</b></summary>
-
-- The redirect comes from Discord, not a mod. It's a quest campaign experiment.
-- Stock Discord does it to those accounts too.
-- Accounts that aren't in the experiment see no difference.
 
 </details>
 
