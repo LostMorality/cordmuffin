@@ -4,6 +4,10 @@ Newest changes come first, grouped under each date by plugin. The Cordmuffin Upd
 
 ## 2026-12-10
 
+### QuestRunner
+- QuestRunner: quests for games that have no PC version (like Marathon) now finish too. Discord is told the game is running, and if it still doesn't count it, direct heartbeats take over when they're on.
+- QuestRunner: the quest cards share one timer and stop redrawing when no quest is running.
+
 ### Removed
 - NoQuestsOnStartup is gone. Discord stopped opening the Quests page on startup, so there's nothing left for it to block. If you have it, you can delete its folder.
 
