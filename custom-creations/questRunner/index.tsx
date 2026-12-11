@@ -15,7 +15,7 @@ import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
 import type { Quest } from "@vencord/discord-types";
 import { findByCodeLazy, findComponentByCodeLazy, findStoreLazy } from "@webpack";
-import { ChannelStore, GuildChannelStore, QuestStore, React, RestAPI, RunningGameStore, UserStore } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, GuildChannelStore, QuestStore, React, RestAPI, RunningGameStore, UserStore } from "@webpack/common";
 
 import { notify } from "./notify";
 
@@ -91,6 +91,8 @@ interface Run {
     sessionAt: number;
     // The real game was already running, so its Recent activity entry is real play and is never cleared.
     realGame?: boolean;
+    // No PC executable to run a stand-in for, so the game is reported straight to RunningGameStore.
+    spoofed?: boolean;
     // Set by the heartbeat failure event; Discord's heartbeat call never rejects.
     beatError?: unknown;
 }
@@ -442,7 +444,8 @@ function finishRun(run: Run, completed: boolean) {
 
     const others = [...runs.values()];
     if (run.kind === "game" && run.appId && !run.realGame && !others.some(r => r.kind === "game" && r.appId === run.appId)) {
-        stopStandIn(run.appId);
+        if (run.spoofed) unspoofGame(run.appId);
+        else stopStandIn(run.appId);
     }
 
     // Play quests both ways: a stand-in game, and the direct kind for quests with no game to run. While another quest
@@ -472,6 +475,78 @@ function stopAll() {
         run.abort.abort();
     }
     stopAllStandIns();
+    unspoofAll();
+}
+
+// Games Discord lists with no PC executable (Steam- or Xbox-only, brand-new releases) can't be matched to a
+// stand-in process. They're added to RunningGameStore instead, and Discord's own heartbeat manager does the rest,
+// the same requests a detected game makes.
+interface RunningGame {
+    id: string; name: string; exeName: string; exePath: string; cmdLine: string; processName: string;
+    pid: number; pidPath: number[]; start: number; hidden: boolean; isLauncher: boolean;
+}
+type GameStoreShape = { getRunningGames(): RunningGame[]; getGameForPID?(pid: number): RunningGame | null | undefined; };
+const spoofedGames = new Map<string, RunningGame>();
+let realRunningGames: GameStoreShape["getRunningGames"] | null = null;
+let realGameForPID: GameStoreShape["getGameForPID"] | null = null;
+let ourRunningGames: GameStoreShape["getRunningGames"] | null = null;
+let ourGameForPID: GameStoreShape["getGameForPID"] | null = null;
+
+function patchRunningGames() {
+    if (realRunningGames) return;
+    const store = RunningGameStore as unknown as GameStoreShape;
+    const getRunning = store.getRunningGames;
+    const getForPID = store.getGameForPID;
+    realRunningGames = getRunning;
+    realGameForPID = getForPID ?? null;
+    store.getRunningGames = ourRunningGames = function (this: unknown) {
+        const real = getRunning.call(this);
+        return spoofedGames.size ? [...real.filter(g => !spoofedGames.has(g.id)), ...spoofedGames.values()] : real;
+    };
+    if (getForPID) store.getGameForPID = ourGameForPID = function (this: unknown, pid: number) {
+        return [...spoofedGames.values()].find(g => g.pid === pid) ?? getForPID.call(this, pid);
+    };
+}
+
+function unpatchRunningGames() {
+    if (!realRunningGames) return;
+    const store = RunningGameStore as unknown as GameStoreShape;
+    // Only put back what is still ours, so a wrapper another plugin added on top survives.
+    if (store.getRunningGames === ourRunningGames) store.getRunningGames = realRunningGames;
+    if (realGameForPID && store.getGameForPID === ourGameForPID) store.getGameForPID = realGameForPID;
+    realRunningGames = realGameForPID = ourRunningGames = ourGameForPID = null;
+}
+
+function spoofGame(appId: string, name: string) {
+    if (spoofedGames.has(appId)) return;
+    patchRunningGames();
+    const exeName = `${name.replace(/[^A-Za-z0-9]/g, "") || "Game"}.exe`;
+    const folder = name.replace(/[<>:"/\\|?*]/g, "").trim() || "Game";
+    // Windows process ids are multiples of 4.
+    const pid = (Math.floor(Math.random() * 15000) + 2000) * 4;
+    const game: RunningGame = {
+        id: appId, name, exeName, processName: name, pid, pidPath: [pid], start: Date.now(), hidden: false, isLauncher: false,
+        exePath: `c:/program files/${folder.toLowerCase()}/${exeName.toLowerCase()}`,
+        cmdLine: `C:\\Program Files\\${folder}\\${exeName}`,
+    };
+    spoofedGames.set(appId, game);
+    FluxDispatcher.dispatch({ type: "RUNNING_GAMES_CHANGE", removed: [], added: [game], games: RunningGameStore.getRunningGames() });
+    logger.info(`${name}: no PC executable, reporting it to Discord as running`);
+}
+
+function unspoofGame(appId: string) {
+    const game = spoofedGames.get(appId);
+    if (!game) return;
+    spoofedGames.delete(appId);
+    // The store may keep the dispatched list as its own, so the fake entry must not be in it.
+    const games = (RunningGameStore.getRunningGames() as RunningGame[]).filter(g => g.id !== appId && g.pid !== game.pid);
+    FluxDispatcher.dispatch({ type: "RUNNING_GAMES_CHANGE", removed: [game], added: [], games });
+    if (!spoofedGames.size) unpatchRunningGames();
+}
+
+function unspoofAll() {
+    for (const appId of [...spoofedGames.keys()]) unspoofGame(appId);
+    unpatchRunningGames();
 }
 
 function stopStandIn(appId: string) {
@@ -667,10 +742,11 @@ async function runGame(run: Run): Promise<boolean> {
     if (appId) {
         const ownId = appId;
         const shared = sharedStandIn(ownId);
-        const ours = !!shared || await Native.isGameRunning(ownId).catch(() => false);
+        const ours = !!shared || spoofedGames.has(ownId) || await Native.isGameRunning(ownId).catch(() => false);
         if (signal.aborted) return false;
         run.appId = ownId;
         if (ours) {
+            run.spoofed = spoofedGames.has(ownId);
             run.sessionAt = shared?.sessionAt ?? run.startedAt;
             run.note = "Sharing the stand-in game";
         } else {
@@ -679,9 +755,11 @@ async function runGame(run: Run): Promise<boolean> {
         }
     } else {
         let info: GameLaunch | null = null;
+        let firstName: string | null = null;
         for (const id of run.appIds) {
             const found = await lookupExe(id);
             if (signal.aborted) return false;
+            firstName ??= found.name;
             if (found.exe) {
                 appId = id;
                 info = found;
@@ -689,32 +767,36 @@ async function runGame(run: Run): Promise<boolean> {
             }
         }
         if (!appId || !info?.exe) {
-            // Only with direct heartbeats switched on: a Complete press asked for a stand-in, not for the riskier way.
-            if (settings.store.direct) {
-                run.kind = "direct";
-                run.appId = run.appIds[0];
-                return runDirect(run);
+            const ownId = run.appIds[0];
+            if (!ownId) {
+                unsupported.add(run.questId);
+                problem(run, "This quest names no game.", false);
+                return false;
             }
-            unsupported.add(run.questId);
-            problem(run, "Discord has no PC executable or Epic listing for this game. Turn on direct heartbeats to finish it anyway.", false);
-            return false;
+            appId = ownId;
+            run.appId = ownId;
+            run.spoofed = true;
+            const shared = sharedStandIn(ownId);
+            if (shared) run.sessionAt = shared.sessionAt;
+            spoofGame(ownId, firstName ?? gameName(ownId));
+            run.note = "Reporting the game to Discord";
+        } else {
+            const ownId = appId;
+            run.appId = ownId;
+            // Native hands back the running stand-in when another quest for this game started it first.
+            const shared = sharedStandIn(ownId);
+            const res = await Native.launchGame(ownId, info.name, info.exe, info.args);
+            if (signal.aborted) {
+                if (res.pid && !sharedStandIn(ownId)) stopStandIn(ownId);
+                return false;
+            }
+            if (res.error || !res.pid) {
+                problem(run, res.error ?? "The stand-in game didn't start.");
+                return false;
+            }
+            if (shared) run.sessionAt = shared.sessionAt;
+            run.note = `Running ${res.path}`;
         }
-
-        const ownId = appId;
-        run.appId = ownId;
-        // Native hands back the running stand-in when another quest for this game started it first.
-        const shared = sharedStandIn(ownId);
-        const res = await Native.launchGame(ownId, info.name, info.exe, info.args);
-        if (signal.aborted) {
-            if (res.pid && !sharedStandIn(ownId)) stopStandIn(ownId);
-            return false;
-        }
-        if (res.error || !res.pid) {
-            problem(run, res.error ?? "The stand-in game didn't start.");
-            return false;
-        }
-        if (shared) run.sessionAt = shared.sessionAt;
-        run.note = `Running ${res.path}`;
     }
 
     // Discord's own heartbeat manager takes over once its detector sees the process; progress lands through the store.
@@ -733,15 +815,24 @@ async function runGame(run: Run): Promise<boolean> {
             run.progressAt = seenAt ? Date.now() : null;
         }
 
-        if (seenAt || progress > startProgress) {
-            if (seenAt && Date.now() - seenAt > LOST_TIMEOUT_MS && !await Native.isGameRunning(appId)) {
+        // A spoofed game always looks running, so only real progress shows Discord is counting it.
+        if (run.spoofed ? progress > startProgress : seenAt || progress > startProgress) {
+            if (!run.spoofed && seenAt && Date.now() - seenAt > LOST_TIMEOUT_MS && !await Native.isGameRunning(appId)) {
                 problem(run, "The stand-in game was closed. It starts again in 5 minutes.", false);
                 return false;
             }
             const left = Math.max(0, run.task.target - progress);
             run.note = `${Math.floor(progress / 60)}/${Math.round(run.task.target / 60)} min, about ${Math.ceil(left / 60)} min left`;
         } else if (Date.now() - startedAt > DETECT_TIMEOUT_MS) {
-            problem(run, "Discord didn't detect the stand-in game. Check that game detection is on in Discord's settings (Activity Privacy).");
+            if (run.spoofed && settings.store.direct) {
+                if (![...runs.values()].some(r => r !== run && r.appId === appId)) unspoofGame(appId);
+                run.spoofed = false;
+                run.kind = "direct";
+                return runDirect(run);
+            }
+            problem(run, run.spoofed
+                ? "Discord isn't counting the game. Turn on direct heartbeats to finish it another way."
+                : "Discord didn't detect the stand-in game. Check that game detection is on in Discord's settings (Activity Privacy).");
             return false;
         }
     }
@@ -928,12 +1019,29 @@ function QuestifyNotice() {
     return <Notice variant="info">Questify is off. You don't need it for QuestRunner to work.</Notice>;
 }
 
-function useTick(ms = 1000) {
+// One shared 1 s timer for every card and the status panel, instead of one interval per mounted card.
+const tickers = new Set<() => void>();
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+let tickWasActive = true;
+
+function useTick() {
     const [, tick] = React.useReducer((n: number) => n + 1, 0);
     React.useEffect(() => {
-        const id = setInterval(tick, ms);
-        return () => clearInterval(id);
-    }, [ms]);
+        tickers.add(tick);
+        tickTimer ??= setInterval(() => {
+            // Nothing counts down while no quest is running, so idle cards don't re-render; one last tick shows the finished state.
+            const active = runs.size > 0;
+            if (active || tickWasActive) for (const t of tickers) t();
+            tickWasActive = active;
+        }, 1000);
+        return () => {
+            tickers.delete(tick);
+            if (!tickers.size && tickTimer) {
+                clearInterval(tickTimer);
+                tickTimer = null;
+            }
+        };
+    }, []);
 }
 
 function clock(seconds: number): string {
