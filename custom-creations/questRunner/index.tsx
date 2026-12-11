@@ -97,6 +97,25 @@ interface Run {
     beatError?: unknown;
 }
 
+// Dozens of looping reward videos on the Quests page make scrolling stutter; the still art behind each one shows instead.
+const STILL_PREVIEWS_CSS = `
+video[class*="questRewardTileAsset_"] { display: none !important; }
+:is([class*="rewardPanel_"], [class*="taskRow_"]):hover video[class*="questRewardTileAsset_"] { display: block !important; }
+`;
+let stillPreviewsStyle: HTMLStyleElement | null = null;
+function applyStillPreviews() {
+    const on = started && settings.store.stillPreviews;
+    if (on && !stillPreviewsStyle) {
+        stillPreviewsStyle = document.createElement("style");
+        stillPreviewsStyle.id = "questrunner-still-previews";
+        stillPreviewsStyle.textContent = STILL_PREVIEWS_CSS;
+        document.head.append(stillPreviewsStyle);
+    } else if (!on && stillPreviewsStyle) {
+        stillPreviewsStyle.remove();
+        stillPreviewsStyle = null;
+    }
+}
+
 const settings = definePluginSettings({
     status: {
         type: OptionType.COMPONENT,
@@ -159,6 +178,12 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "After a play quest finishes, take that game off Recent activity on your profile. Only the session the quest made: if the entry starts before the quest did, it stays, because Discord would take your real play time with it. Games in the list below are never touched.",
         default: false,
+    },
+    stillPreviews: {
+        type: OptionType.BOOLEAN,
+        description: "Show quest rewards as still pictures until you hover a card. The looping reward videos make the Quests page lag when you scroll.",
+        default: true,
+        onChange: applyStillPreviews,
     },
     keepPanel: {
         type: OptionType.COMPONENT,
@@ -1476,6 +1501,7 @@ export default definePlugin({
         stopAllStandIns();
         QuestStore.addChangeListener(onStoreChange);
         warnQuestify();
+        applyStillPreviews();
         scheduleEvaluate(3000);
     },
 
@@ -1486,5 +1512,6 @@ export default definePlugin({
         evaluateTimer = null;
         stopAll();
         clearPendingVideos();
+        applyStillPreviews();
     },
 });
