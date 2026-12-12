@@ -9,7 +9,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { createRoot, useEffect, useRef, useState } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
-import { clearSchedule, dismissPrompt, onPrompt, scheduleRestart } from "./friends";
+import { claimPromptNotice, clearSchedule, dismissPrompt, onPrompt, scheduleRestart } from "./friends";
 import { notify } from "./job";
 import { cl, time } from "./JobBox";
 import { restartNow, restartPrompt } from "./scheduler";
@@ -44,7 +44,8 @@ function RestartCard() {
 
     // One notification when the box first comes up, in case Discord isn't in front.
     useEffect(() => {
-        if (p.show && !p.restarting && !p.scheduledAt && !wasShown.current)
+        // A failed quick restart already sent its own notification.
+        if (p.show && !p.restarting && !p.scheduledAt && !p.quickFailed && !wasShown.current && claimPromptNotice())
             notify("Your stream needs a quick restart to keep adding time. Check the box at the top of Discord.");
         wasShown.current = p.show;
         if (!p.show) setPicking(false);
