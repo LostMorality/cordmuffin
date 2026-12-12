@@ -61,7 +61,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | Plugin | What it does |
 |---|---|
 | [Game Browser](#game-browser-gameidler) (GameIdler) ⚠ | Idles any detectable game, so Discord shows it as running and your Game Time badge counts in real time. Adds new games to Game Variety. |
-| [StreamIdler](#streamidler) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window. **Add Streaming Time** adds up to 12 hours each hour. |
+| [StreamIdler](#streamidler) ⚠ | Earns Streaming badge time by streaming to your own second account in a hidden window. **Add Streaming Time** adds up to 12 hours each hour, also on your own Go Live while a friend watches. |
 | [QuestRunner](#questrunner) ⚠ | Does your Discord quests for you. You just come back to claim the reward. |
 | [PlatformSpoofer+](#platformspoofer) ⚠ | Choose whether people see you on phone, console, VR headset, web or desktop. |
 
@@ -1308,6 +1308,7 @@ Earns Streaming badge time by streaming to a second account of yours. That accou
 - **AFK mode** lets you leave it running for hours or days, at about half the CPU.
 - Checks your settings on both accounts and shows each one green or red.
 - **Add Streaming Time** (optional) adds badge time faster than real time: up to 12 hours for every hour the farm runs.
+- **Friends mode** (optional) does the same on your own Go Live in any call while a friend watches. No second account needed.
 
 > [!CAUTION]
 > Discord doesn't allow automating accounts, so both accounts are at risk. Don't use one you can't afford to lose.
@@ -1417,7 +1418,7 @@ A small box in the top-right corner then shows:
 - Usually it sends the farm's last real report again, so the stream keeps running.
 - When that report is over about 5 hours old, it ends the farm's stream instead so a fresh report goes out. The farm then goes live again by itself.
 - Only reports of the farm's own window are changed.
-- A stream of your screen, a window you picked or a Go Live you start yourself is never touched.
+- A stream of your screen, a window you picked or a Go Live you start yourself is never touched, unless **Friends mode** is on.
 - Nothing is changed while no job is running.
 - Each send shows up on the badge about 1.5 to 3 hours after it goes out.
 
@@ -1425,10 +1426,62 @@ A small box in the top-right corner then shows:
 - Keep Discord open. A job survives a restart and carries on where it stopped.
 - **Stop** keeps everything already sent.
 - It only works in the desktop app, and only for the account that started it.
-- Your second account has to be set up first.
+- Your second account has to be set up first, unless you use **Friends mode** (below).
 - Everything under **What the badge needs** below has to be right first, including **Use data to improve Discord** (only recommended for the farm itself). The window says what's missing.
 - The **Sends** list in the settings shows every send: when it went out, how long the stream really ran, what was added and whether Discord accepted it.
 - **Clear log** empties that list but keeps this hour's and last hour's rows, so a restart can't send twice in one hour.
+
+</details>
+
+<details>
+<summary><b>Friends mode</b></summary>
+
+Add Streaming Time without the farm. It runs on your own Go Live, in any call, while a friend is watching. No second account, no farm window.
+
+<img src="docs/stream-farm-friends-settings.png" alt="The Add Time Friends and Friends Restart settings" width="440">
+
+**How to use it**
+1. In StreamIdler's settings, turn on **Add Time Friends**.
+2. Pick what **Friends Restart** does (see below).
+3. Press **Add Streaming Time**, type the hours and press **Add Time**. Its text changes to say it works on your own stream.
+4. Join a call and go live like you normally would, then get a friend to watch.
+
+<img src="docs/stream-farm-friends-addtime.png" alt="The Add Streaming Time window in Friends mode" width="320">
+
+**When it sends**
+- Same rules as the farm: one send per hour (UTC), between a few minutes past the hour and a few minutes before the next.
+- Only while you're live in the call you're in, with at least one other person watching, and after you've been live for a minute.
+- If nobody is watching or you're not live, it just waits. Nothing is lost.
+- Your stream is never changed or stopped to send. It sends the last real report your Discord made again, with the length raised.
+
+**Why the stream has to restart**
+- That saved report only works for about 5 hours. After that, Discord needs a fresh one, and the only way to get one is for your stream to end.
+- So about every 5 hours your stream has to stop and start once. It's gone for a second or two.
+- Your friend may have to click **Watch** again after.
+- Stopping and starting Go Live yourself does the same job at any time.
+
+**Friends Restart**
+- **Never interrupt (ask me first)**, the default: it never touches your stream. When a restart is needed, a box shows up at the top of Discord, like Windows asking to restart for an update.
+- **Quick restart on its own**: it stops and starts your Go Live for you, with the same screen or window, as soon as it's needed.
+
+<img src="docs/stream-farm-friends-restart-box.png" alt="The restart box at the top of Discord" width="360">
+
+The box has three buttons:
+- **Restart now** restarts your stream right away.
+- **Schedule** lets you pick 15 minutes, 30 minutes, 1 hour or 2 hours from now. The box then shows the time, with a **Cancel restart** button.
+- **Dismiss** hides it until your next Go Live. No time gets added after the time it shows until your stream restarts.
+
+<img src="docs/stream-farm-friends-restart-pick.png" alt="Picking a time to restart" width="360">
+
+- You get one notification when the box first shows up, in case Discord isn't in front. Your friend leaving and coming back doesn't send another one.
+- A restart you scheduled is kept, even if you switch to **Quick restart** before it's due.
+- If the quick restart can't work, it leaves your stream alone and the box says why.
+  - The usual reason: you went live while StreamIdler was off, so it doesn't know what you're streaming. Stop and start Go Live yourself once and it knows from then on.
+
+**Things to know**
+- Everything under **What the badge needs** still has to be right, on your account.
+- Your friend doesn't need StreamIdler or anything else. They just watch.
+- Turning **Add Time Friends** off during a job hands the job back to the farm. Turning it on again takes it back.
 
 </details>
 
@@ -1489,6 +1542,8 @@ What to set:
   - Real incoming calls ring silently too, but their popup still shows. Message sounds stay on.
 - **Keep Computer Awake** (off): stops your PC from sleeping on its own while the farm or AFK mode runs.
   - Choosing Sleep yourself or closing a laptop lid still works.
+- **Add Time Friends** (off): runs Add Streaming Time on your own Go Live while a friend watches, instead of the farm. See **Friends mode** above.
+- **Friends Restart** (**Never interrupt**): whether Friends mode restarts your stream on its own when it has to, or asks first with a box at the top of Discord.
 - **Report Every** (every hour): ends and restarts Go Live this often so the time so far gets sent.
   - Pick 30 minutes, 1, 2 or 4 hours, or **Only on hang up**. That last one sends the time once, when you hang up or close Discord, so a crash can lose more.
   - It goes by time really watched. The call and the second account stay during the restart.
