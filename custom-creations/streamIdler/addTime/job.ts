@@ -142,6 +142,20 @@ function restoreRole(j: StreamJob) {
     }
 }
 
+// Friends mode turned on or off while a job runs: the farm needs the streamer role, Friends mode must not have it.
+export function syncJobRole() {
+    const j = job;
+    const me = currentUserId();
+    if (!j || !me || j.userId !== me || j.roleBefore === "streamer") return;
+    const want: StreamRole = friendsOn() ? j.roleBefore : "streamer";
+    if (profileFor(me).role === want) return;
+    try {
+        changeStreamProfile({ role: want });
+    } catch (e) {
+        logger.error("Couldn't switch StreamIdler's role", e);
+    }
+}
+
 export function startJob(totalS: number) {
     const me = currentUserId();
     const total = Math.round(totalS);
