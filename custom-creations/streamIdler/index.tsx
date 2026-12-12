@@ -13,6 +13,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { FluxDispatcher } from "@webpack/common";
 
 import { AddTimePanel, openAddStreamTime, startAddTime, stopAddTime } from "./addTime";
+import { syncJobRole } from "./addTime/job";
 import { enterAfk, exitAfk } from "./afk";
 import { mountCallWidget, unmountCallWidget } from "./CallWidget";
 import { startKeepAwake, stopKeepAwake, syncKeepAwake } from "./keepAwake";
@@ -91,7 +92,8 @@ export const settings = definePluginSettings({
     addTimeFriends: {
         type: OptionType.BOOLEAN,
         description: "Friends mode: Add Streaming Time runs on your own Go Live in any call while a friend watches, instead of the farm. No second account or farm window needed.",
-        default: false
+        default: false,
+        onChange: () => syncJobRole()
     },
     friendsRestart: {
         type: OptionType.SELECT,
