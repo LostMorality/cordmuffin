@@ -18,6 +18,7 @@ import { trackingState } from "../tracking";
 import { formatWait, hoursText, hoursWord, jobLoaded, jobRunning, MAX_HOURS, MIN_HOURS, notify, pluginRunning, splitSends, startJob, useJob } from "./job";
 import { cl } from "./JobBox";
 import { MAX_CLAIM_S } from "./raiser";
+import { friendsOn } from "./friends";
 import { finishAt, firstSlot, streamsFarmWindow } from "./scheduler";
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
@@ -46,9 +47,11 @@ export function startProblem(): string | null {
     const me = currentUserId();
     if (!me) return "Not logged in yet.";
     const p = profileFor(me);
-    if (p.where === "server" ? !snowflake(p.channel) : !snowflake(p.partner) || p.partner.trim() === me)
-        return "Set up your other account in StreamIdler first, so it can watch the stream.";
-    if (!streamsFarmWindow(me)) return "StreamIdler is set to stream your screen or another window. Set its source to the farm window first.";
+    if (!friendsOn()) {
+        if (p.where === "server" ? !snowflake(p.channel) : !snowflake(p.partner) || p.partner.trim() === me)
+            return "Set up your other account in StreamIdler first, so it can watch the stream. Or turn on Friends mode.";
+        if (!streamsFarmWindow(me)) return "StreamIdler is set to stream your screen or another window. Set its source to the farm window first.";
+    }
     const t = trackingState();
     if (t.blocked || t.blockedAtStart) return "Discord's tracking is blocked, so no stream reports go out. Allow it in StreamIdler's settings (and restart Discord if it says so).";
     if (t.usageData === false || t.personalized === false) return "Discord's usage data settings are off for this account. Turn them on in StreamIdler's settings.";
@@ -87,7 +90,9 @@ function AddStreamTime({ modalProps }: { modalProps: RenderModalProps; }) {
             {...modalProps}
             size="sm"
             title="Add Streaming Time"
-            subtitle="Sends your stream time in reports of up to 12 hours, one each hour, while StreamIdler streams."
+            subtitle={friendsOn()
+                ? "Sends your stream time in reports of up to 12 hours, one each hour, while you're live in a call with a friend watching."
+                : "Sends your stream time in reports of up to 12 hours, one each hour, while StreamIdler streams."}
             actions={[
                 { text: "Cancel", variant: "secondary", onClick: modalProps.onClose },
                 { text: "Add Time", variant: "primary", onClick: send, disabled: !!problem }
