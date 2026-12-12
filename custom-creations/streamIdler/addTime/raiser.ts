@@ -43,7 +43,8 @@ const isOurResend = (p: Record<string, unknown>) =>
 interface RaiserHooks {
     // Why a report can't be raised here right now, "" when it can.
     whyNot(): string;
-    // A real report of the farm's own stream, copied before it was raised, to be sent again in later hours.
+    // A real report of this account's own stream (the farm's, or in Friends mode the user's), copied before it was
+    // raised, to be sent again in later hours. Also called when the hour already had its send, so it's never wasted.
     onRaised(props: Record<string, unknown>): void;
     // What this hour's report should claim: min(cap, what the job has left), 0 without a job.
     claimSeconds(): number;
@@ -62,9 +63,8 @@ const skip = (why: string) => {
     return null;
 };
 
-function tryRaise(p: Record<string, unknown>, ours: boolean): string | null {
+function tryRaise(p: Record<string, unknown>, whyNot: string): string | null {
     if (!ledgerLoaded()) return skip("the send log hasn't loaded yet");
-    const whyNot = ours ? "" : hooks.whyNot();
     if (whyNot) return skip(whyNot);
     const real = Number(p.duration);
     const viewers = Number(p.max_viewers);
@@ -121,10 +121,17 @@ function edit(body: string): { body: string; claim: string | null; } {
         if (claim) continue;
         const ours = isOurResend(e.properties);
         if (ours) endResend();
+        let whyNot = "";
+        try {
+            whyNot = ours ? "" : hooks.whyNot();
+        } catch (err) {
+            whyNot = "the stream check failed";
+            logger.error("Stream report check failed", err);
+        }
         // Copied before raising, so what's kept is the stream's real length.
-        const real = ours ? null : snapshot(e.properties);
-        claim = tryRaise(e.properties, ours);
-        if (claim && real) {
+        const real = ours || whyNot ? null : snapshot(e.properties);
+        claim = tryRaise(e.properties, whyNot);
+        if (real) {
             try {
                 hooks.onRaised(real);
             } catch (err) {
