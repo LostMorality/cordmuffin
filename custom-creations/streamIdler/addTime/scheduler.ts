@@ -12,10 +12,11 @@ import { SelectedChannelStore } from "@webpack/common";
 import { currentUserId, FARM_SOURCE, profileFor } from "../profile";
 import { settings } from "..";
 import { ownStreamEndedAt, streamFarmOwner, streamFarmRunning, streamingFarmStream, streamingOwnWindow, streamStatus } from "../stream";
+import { clearSchedule, friendSeenSince, friendsLiveSince, friendsOn, friendViewers, isRestarting, lastRestartAt, noteFriendsStream, noteQuickFailure, ownCallStream, promptDismissed, quickFailed, restartDue, restartMode, restartOwnStream, scheduledFor } from "./friends";
 import { notify } from "./job";
 import { hourDone, hourTaken, ledgerLoaded } from "./ledger";
 import { hooksInPlace, HOUR_MS, installHooks, utcHour } from "./raiser";
-import { canResend, reportLoaded, resendReport } from "./resend";
+import { canResend, MAX_REPORT_AGE_MS, reportAge, reportLoaded, resendReport } from "./resend";
 
 const logger = new Logger("AddStreamTime");
 
@@ -135,6 +136,9 @@ function farmStreamingHere(me = currentUserId()) {
     return IS_DISCORD_DESKTOP && !!me && streamFarmRunning() && streamFarmOwner() === me && profileFor(me).role === "streamer";
 }
 
+// Friends mode runs on the user's own Go Live whenever the farm isn't the one streaming on this account.
+const friendsHere = (me = currentUserId()) => IS_DISCORD_DESKTOP && !!me && friendsOn() && !farmStreamingHere(me);
+
 // When a stream the farm started last ended. Keeps the sample that belongs to that stream the first time it's seen.
 function farmEndedAt() {
     const ended = Math.max(ownStreamEndedAt(), ownEndAt);
@@ -166,6 +170,11 @@ export function whyNotEarning() {
     if (!IS_DISCORD_DESKTOP) return "this isn't the desktop app";
     if (!enabled()) return "no job is running on this account";
     const me = currentUserId();
+    // The user's own stream in a call, seen with a friend watching shortly before its report went out.
+    if (friendsHere(me)) {
+        noteFriendsStream(Date.now());
+        if (friendSeenSince(Date.now() - FARM_GRACE_MS)) return "";
+    }
     if (!streamsFarmWindow(me)) return "the farm's source isn't the farm window";
     const notOwn = notOwnWindow(Date.now());
     if (notOwn) return notOwn;
@@ -184,6 +193,7 @@ function trackFarmStream() {
 
 function onStreamChange() {
     try {
+        noteFriendsStream(Date.now(), farmStreamingHere());
         trackFarmStream();
     } catch (e) {
         logger.error("Go Live change check failed", e);
@@ -214,25 +224,67 @@ function resolvePending(now: number) {
     if (!dead && now - check.at < REPORT_WAIT_MS) return;
     const waiting = hourTaken(check.hour);
     setState({ pendingCheck: null });
-    if (waiting) logger.info("Ended the farm's stream and its report is still waiting for Discord's answer");
-    else logger.warn(`Ended the farm's stream but its report didn't count; ${canRetry(check.hour) ? "trying once more this hour" : "the next try is next hour"}`);
+    if (waiting) logger.info("Ended the stream and its report is still waiting for Discord's answer");
+    else logger.warn(`Ended the stream but its report didn't count; ${canRetry(check.hour) ? "trying once more this hour" : "the next try is next hour"}`);
 }
 
-type Blocker = "" | "off" | "loading" | "farm" | "screen" | "watch" | "own" | "live" | "done" | "ended" | "minute";
+type Blocker = "" | "off" | "loading" | "farm" | "screen" | "watch" | "own" | "live" | "done" | "ended" | "minute" | "call" | "viewer" | "restart";
 
 // Only the farm's own window is streamed for sends, never the user's screen or a random window of theirs.
 // "Add Time Any Source" lets a send go out whatever the farm streams; it's still only ever a Go Live the farm started.
 const anySource = () => !!settings.store.addTimeAnySource;
-const partTime = () => !!settings.store.partTimeStreaming;
+const partTime = () => !!settings.store.partTimeStreaming && !friendsHere();
 const farmShowing = () => anySource() ? streamingFarmStream() : streamingOwnWindow();
 export const streamsFarmWindow = (me = currentUserId()) => !!me && (anySource() || profileFor(me).source.trim().toLowerCase() === FARM_SOURCE);
 
 // A second end in an hour is only for a first one known to have failed, never while its answer is still out.
 const canRetry = (hour: number) => state.endedHour === hour && state.tries < MAX_TRIES && !state.pendingCheck && !hourTaken(hour);
 
+// The time the next hourly send goes out: now while this hour's window is open and has no send, else next hour's.
+function nextSendAt(now: number) {
+    const hour = utcHour(now);
+    const minute = new Date(now).getUTCMinutes();
+    const open = !hourTaken(hour) && (state.endedHour !== hour || canRetry(hour)) && minute <= LAST_MINUTE;
+    return open ? Math.max(now, windowOpen(hour)) : windowOpen(hour + 1);
+}
+
+// Whether the next send has no saved report young enough to go out again, so the stream needs ending once.
+function needsFresh(me: string, now: number) {
+    const at = nextSendAt(now);
+    // This hour's resend already went out and didn't count, so only a real report can still send it.
+    if (utcHour(at) === utcHour(now) && state.resentHour === utcHour(now)) return true;
+    return !canResend(me, at);
+}
+
+// Long enough live, with a friend watching, for the report a restart sends to count and be kept.
+function friendsReady(me: string, now: number) {
+    const s = ownCallStream(me);
+    const since = friendsLiveSince();
+    return s != null && friendViewers(s, me) > 0 && since > 0 && now - since >= MIN_LIVE_MS;
+}
+
+function friendsBlocker(now: number, me: string): Blocker {
+    const s = ownCallStream(me);
+    if (!s) return "call";
+    const hour = utcHour(now);
+    if (hourTaken(hour)) return "done";
+    if (state.endedHour === hour && !canRetry(hour)) return "ended";
+    const minute = new Date(now).getUTCMinutes();
+    if (minute < FIRST_MINUTE || minute > LAST_MINUTE) return "minute";
+    if (friendViewers(s, me) < 1) return "viewer";
+    const since = friendsLiveSince();
+    if (!since || now - since < MIN_LIVE_MS) return "live";
+    if (isRestarting()) return "live";
+    const resendLeft = canResend(me, now) && state.resentHour !== hour;
+    if (!resendLeft && (restartMode() !== "quick" || quickFailed()) && !restartDue(now)) return "restart";
+    return "";
+}
+
 function blocker(now: number): Blocker {
     if (!enabled()) return "off";
     if (!stateLoaded || !ledgerLoaded() || !reportLoaded()) return "loading";
+    const me = currentUserId();
+    if (friendsHere(me)) return friendsBlocker(now, me);
     if (!farmStreamingHere()) return "farm";
     if (!streamsFarmWindow()) return "screen";
     const hour = utcHour(now);
@@ -279,6 +331,8 @@ function tick() {
         const now = Date.now();
         const me = currentUserId();
         if (enabled() && !hooksInPlace()) installHooks();
+        const farmHere = farmStreamingHere(me);
+        noteFriendsStream(now, farmHere);
         const stream = ApplicationStreamingStore.getCurrentUserActiveStream();
         if (farmStreamingHere(me)) {
             farmSeenAt = now;
@@ -317,6 +371,13 @@ function tick() {
             logger.warn("Couldn't send the saved report again, ending the stream instead");
         }
 
+        if (friendsHere(me)) {
+            // "Never interrupt" only restarts when the user asks to, from the restart box.
+            if ((restartMode() !== "quick" || quickFailed()) && !restartDue(now)) return;
+            void restartForFriends(now, false);
+            return;
+        }
+
         const endBefore = ownEndAt;
         ownEndAt = now;
         try {
@@ -338,10 +399,85 @@ function tick() {
     }
 }
 
+// Ends and restarts the user's own Go Live in Friends mode. Its report counts for this hour when the hour is still
+// open, and is kept for the next hours either way. byUser: pressed in the restart box, outside the hourly check.
+async function restartForFriends(now: number, byUser: boolean) {
+    const me = currentUserId();
+    if (!enabled() || !friendsHere(me) || !ownCallStream(me) || isRestarting()) return;
+    if (!friendsReady(me, now)) {
+        if (byUser) notify("Wait until your stream has run a minute with a friend watching, then restart it.");
+        return;
+    }
+    clearSchedule();
+    // Only counted as this hour's try once the stream has really been ended.
+    const why = await restartOwnStream(() => {
+        const at = Date.now();
+        const hour = utcHour(at);
+        if (hourTaken(hour) || state.endedHour === hour && !canRetry(hour)) return;
+        setState({ endedHour: hour, tries: state.endedHour === hour ? state.tries + 1 : 1, pendingCheck: { at, hour } });
+        liveSeenAt = 0;
+    });
+    if (!why) return;
+    logger.warn("Couldn't restart the stream:", why);
+    if (!byUser && restartMode() === "quick") noteQuickFailure(why);
+    notify(`Couldn't restart your stream: ${why}`, "critical");
+}
+
+// The restart box's "Restart now".
+export const restartNow = () => restartForFriends(Date.now(), true);
+
+const RESTART_SETTLE_MS = 2 * 60_000;
+
+export interface RestartPrompt {
+    // Show the box: Friends mode asks first, a send is coming that needs a fresh report, and it wasn't dismissed.
+    show: boolean;
+    scheduledAt: number;
+    restarting: boolean;
+    // When the saved report stops being usable (null: there is none), for "Time stops being added at ...".
+    expiresAt: number | null;
+    quickFailed: string;
+}
+
+export function restartPrompt(now = Date.now()): RestartPrompt {
+    const me = currentUserId();
+    const off: RestartPrompt = { show: false, scheduledAt: 0, restarting: false, expiresAt: null, quickFailed: "" };
+    if (!enabled() || !stateLoaded || !ledgerLoaded() || !reportLoaded() || !friendsHere(me)) return off;
+    const failed = quickFailed();
+    if (restartMode() === "quick" && !failed && !isRestarting()) return off;
+    const age = reportAge(me, now);
+    const expiresAt = age == null ? null : now - age + MAX_REPORT_AGE_MS;
+    // Shown for the whole restart, while the stream is briefly gone.
+    if (isRestarting()) return { show: true, scheduledAt: 0, restarting: true, expiresAt, quickFailed: failed };
+    if (!ownCallStream(me)) return off;
+    // The ended stream's report takes a moment to be kept after a restart.
+    if (now - lastRestartAt() < RESTART_SETTLE_MS) return off;
+    const show = scheduledFor() > 0 || friendsReady(me, now) && !promptDismissed() && needsFresh(me, now);
+    return { show, scheduledAt: scheduledFor(), restarting: false, expiresAt, quickFailed: failed };
+}
+
+// A restart set for a time in the restart box goes as soon as it's due, not on the next 30 s tick.
+function checkScheduled() {
+    try {
+        if (!restartDue()) return;
+        const me = currentUserId();
+        if (!enabled() || !friendsHere(me) || !ownCallStream(me)) {
+            clearSchedule();
+            return;
+        }
+        if (!friendsReady(me, Date.now())) return;
+        void restartForFriends(Date.now(), true);
+    } catch (e) {
+        logger.error("Scheduled restart check failed", e);
+    }
+}
+
+let scheduleTimer: ReturnType<typeof setInterval> | undefined;
+
 export function startScheduler(isEnabled: () => boolean) {
     stopScheduler();
     enabled = isEnabled;
     timer = setInterval(tick, TICK_MS);
+    scheduleTimer = setInterval(checkScheduled, 5000);
     try {
         ApplicationStreamingStore.addChangeListener(onStreamChange);
     } catch (e) {
@@ -354,6 +490,8 @@ export function startScheduler(isEnabled: () => boolean) {
 export function stopScheduler() {
     if (timer) clearInterval(timer);
     timer = undefined;
+    if (scheduleTimer) clearInterval(scheduleTimer);
+    scheduleTimer = undefined;
     liveSeenAt = 0;
     stallHour = -1;
     stallNote = "";
@@ -394,10 +532,17 @@ export function plan(now = Date.now()): Plan {
         case "minute": return next(new Date(now).getUTCMinutes() < FIRST_MINUTE ? windowOpen(hour) : nextWindow, "Waiting a few minutes before sending.");
         case "watch": return none("Waiting for your other account to watch.");
         case "own": return none("Waiting for the farm to stream its own window.");
-        case "live": return next(Math.max(now, (liveSeenAt || now) + MIN_LIVE_MS), "Letting the stream run a bit first.");
+        case "call": return none("Go live in a call with a friend watching to add time.");
+        case "viewer": return none("Waiting for a friend to watch your stream.");
+        case "restart": return none(quickFailed()
+            ? "Your stream couldn't restart. Use the restart box or go live again."
+            : "Needs a quick stream restart. Nothing is added until then.");
+        case "live": return friendsHere()
+            ? next(Math.max(now, (friendsLiveSince() || now) + MIN_LIVE_MS), isRestarting() ? "Restarting your stream." : "Letting the stream run a bit first.")
+            : next(Math.max(now, (liveSeenAt || now) + MIN_LIVE_MS), "Letting the stream run a bit first.");
         default: return next(now, !partTime() && state.resentHour !== hour && canResend(currentUserId(), now)
             ? "Sending now, without stopping the stream."
-            : "Sending now.");
+            : friendsHere() ? "Restarting your stream for this hour's send." : "Sending now.");
     }
 }
 
@@ -405,7 +550,7 @@ export function plan(now = Date.now()): Plan {
 // each send. Returns when the farm should go live again, or 0 when it should be live now (or the setting is off, or no
 // send could happen anyway, where the farm streams as usual and the job box says why).
 export function restUntil(now = Date.now()): number {
-    if (!partTime() || !enabled() || !stateLoaded || !ledgerLoaded() || !reportLoaded() || !streamsFarmWindow()) return 0;
+    if (!partTime() || friendsHere() || !enabled() || !stateLoaded || !ledgerLoaded() || !reportLoaded() || !streamsFarmWindow()) return 0;
     const hour = utcHour(now);
     const open = !hourTaken(hour) && (state.endedHour !== hour || canRetry(hour)) && new Date(now).getUTCMinutes() <= LAST_MINUTE;
     const wake = (open ? windowOpen(hour) : windowOpen(hour + 1)) - WARM_MS;
