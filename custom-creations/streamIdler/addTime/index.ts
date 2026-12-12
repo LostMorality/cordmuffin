@@ -10,10 +10,12 @@ import { Logger } from "@utils/Logger";
 
 import { currentUserId } from "../profile";
 import { claimSeconds, currentJob, hoursText, jobId, loadJob, noteResult, notify, onJob, reconcileJob, sendsTotal, sentSeconds, setPluginRunning } from "./job";
+import { startFriends, stopFriends } from "./friends";
 import { mountJobBox, unmountJobBox } from "./JobBox";
 import { type LedgerRow, ledgerRows, loadLedger } from "./ledger";
 import { configureRaiser, idleRaiserHooks, installHooks, removeHooks } from "./raiser";
 import { loadReport, saveReport } from "./resend";
+import { mountRestartBox, unmountRestartBox } from "./RestartBox";
 import { noteSendResult, noteStreamerReport, startScheduler, stopScheduler, whyNotEarning } from "./scheduler";
 
 export { openAddStreamTime } from "./AddStreamTime";
@@ -26,8 +28,8 @@ let offJob: (() => void) | undefined;
 // Runs after every plugin's start(), so a report watcher installed at the same time sits under this one.
 let lateSync: ReturnType<typeof setTimeout> | undefined;
 
-// A real report of this account's own farm stream is kept so later hours can send it again instead of
-// ending the stream for each one.
+// A real report of this account's own stream (the farm's, or the user's in Friends mode) is kept so later hours can
+// send it again instead of ending the stream for each one.
 function onRaised(props: Record<string, unknown>) {
     saveReport(props, currentUserId());
 }
@@ -48,9 +50,11 @@ function syncJob() {
     if (running && currentJob() && IS_DISCORD_DESKTOP) {
         installHooks();
         mountJobBox();
+        mountRestartBox();
     } else {
         removeHooks();
         unmountJobBox();
+        unmountRestartBox();
     }
 }
 
@@ -59,6 +63,7 @@ export function startAddTime() {
     running = true;
     setPluginRunning(true);
     configureRaiser({ whyNot: whyNotEarning, onRaised, claimSeconds, jobId, onStreamerReport: noteStreamerReport, onResult });
+    startFriends();
     const ledgerReady = loadLedger();
     void loadReport();
     offJob = onJob(syncJob);
@@ -82,8 +87,10 @@ export function stopAddTime() {
     offJob?.();
     offJob = undefined;
     stopScheduler();
+    stopFriends();
     removeHooks();
     unmountJobBox();
+    unmountRestartBox();
     // A send still waiting for its answer must still come off the kept job when it's accepted.
     configureRaiser({ ...idleRaiserHooks, onResult: noteResult });
 }
