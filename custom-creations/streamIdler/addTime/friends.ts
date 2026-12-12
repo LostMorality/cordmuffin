@@ -125,7 +125,16 @@ export function onPrompt(listener: () => void) {
 export const promptDismissed = () => dismissedFor !== "" && dismissedFor === sessionId();
 export const scheduledFor = () => scheduledAt;
 export const isRestarting = () => restarting;
-export const quickFailed = () => failedFor !== "" && failedFor === sessionId() ? failedWhy : "";
+export const quickFailed = () => restartMode() === "quick" && failedFor !== "" && failedFor === sessionId() ? failedWhy : "";
+
+// The "needs a restart" notification goes out once per Go Live, not every time the friend clicks Watch again.
+let notifiedFor = "";
+export function claimPromptNotice() {
+    const id = sessionId();
+    if (!id || notifiedFor === id) return false;
+    notifiedFor = id;
+    return true;
+}
 
 export function dismissPrompt() {
     dismissedFor = sessionId();
@@ -164,7 +173,7 @@ async function waitFor(check: () => boolean, ms: number) {
 let restartedAt = 0;
 export const lastRestartAt = () => restartedAt;
 
-export async function restartOwnStream(onStopped?: () => void): Promise<string> {
+export async function restartOwnStream(onStopped?: (stoppedAt: number) => void): Promise<string> {
     if (restarting) return "A restart is already running.";
     const me = currentUserId();
     const s = ownCallStream(me);
@@ -176,14 +185,16 @@ export async function restartOwnStream(onStopped?: () => void): Promise<string> 
     scheduledAt = 0;
     emit();
     try {
+        const stoppedAt = Date.now();
         stopStream(streamKey(s), false);
+        const gone = await waitFor(() => ownCallStream(me) == null, 8000);
+        if (!gone) return "Your stream didn't stop.";
+        // Booked only once the stream has really ended, with the time the stop was sent.
         try {
-            onStopped?.();
+            onStopped?.(stoppedAt);
         } catch (e) {
             logger.error("Restart bookkeeping failed", e);
         }
-        const gone = await waitFor(() => ownCallStream(me) == null, 8000);
-        if (!gone) return "Your stream didn't stop.";
         // The new stream has the same key in the same call, so it's marked as a new one here.
         noteFriendsStream(Date.now());
         // Discord tears the old stream down in steps after it leaves the store.
@@ -212,11 +223,15 @@ export function noteQuickFailure(why: string) {
 }
 
 export function startFriends() {
+    lastStart = null;
     FluxDispatcher.subscribe("STREAM_START", onStreamStart);
 }
 
 export function stopFriends() {
     FluxDispatcher.unsubscribe("STREAM_START", onStreamStart);
+    // A Go Live started while the plugin was off isn't seen, so the old source must not be reused.
+    lastStart = null;
+    notifiedFor = "";
     liveKey = "";
     liveSince = 0;
     scheduledAt = 0;
