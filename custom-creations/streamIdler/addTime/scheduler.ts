@@ -276,7 +276,7 @@ function friendsBlocker(now: number, me: string): Blocker {
     if (!since || now - since < MIN_LIVE_MS) return "live";
     if (isRestarting()) return "live";
     const resendLeft = canResend(me, now) && state.resentHour !== hour;
-    if (!resendLeft && (restartMode() !== "quick" || quickFailed()) && !restartDue(now)) return "restart";
+    if (!resendLeft && (restartMode() !== "quick" || quickFailed() || scheduledFor() > 0) && !restartDue(now)) return "restart";
     return "";
 }
 
@@ -373,7 +373,7 @@ function tick() {
 
         if (friendsHere(me)) {
             // "Never interrupt" only restarts when the user asks to, from the restart box.
-            if ((restartMode() !== "quick" || quickFailed()) && !restartDue(now)) return;
+            if ((restartMode() !== "quick" || quickFailed() || scheduledFor() > 0) && !restartDue(now)) return;
             void restartForFriends(now, false);
             return;
         }
@@ -410,8 +410,7 @@ async function restartForFriends(now: number, byUser: boolean) {
     }
     clearSchedule();
     // Only counted as this hour's try once the stream has really been ended.
-    const why = await restartOwnStream(() => {
-        const at = Date.now();
+    const why = await restartOwnStream(at => {
         const hour = utcHour(at);
         if (hourTaken(hour) || state.endedHour === hour && !canRetry(hour)) return;
         setState({ endedHour: hour, tries: state.endedHour === hour ? state.tries + 1 : 1, pendingCheck: { at, hour } });
@@ -443,7 +442,7 @@ export function restartPrompt(now = Date.now()): RestartPrompt {
     const off: RestartPrompt = { show: false, scheduledAt: 0, restarting: false, expiresAt: null, quickFailed: "" };
     if (!enabled() || !stateLoaded || !ledgerLoaded() || !reportLoaded() || !friendsHere(me)) return off;
     const failed = quickFailed();
-    if (restartMode() === "quick" && !failed && !isRestarting()) return off;
+    if (restartMode() === "quick" && !failed && !isRestarting() && !scheduledFor()) return off;
     const age = reportAge(me, now);
     const expiresAt = age == null ? null : now - age + MAX_REPORT_AGE_MS;
     // Shown for the whole restart, while the stream is briefly gone.
