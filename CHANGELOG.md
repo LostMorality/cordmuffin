@@ -2,6 +2,11 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2026-12-12
+
+### StreamIdler
+- StreamIdler: new Friends mode for Add Streaming Time. It adds the time while you're live yourself in any call with a friend watching, with no second account or farm window. About every 5 hours your stream needs a one-second restart. Pick "Quick restart" to have it done for you, or "Never interrupt" to get a box at the top of Discord where you can restart now, schedule it, or dismiss it.
+
 ## 2026-12-10
 
 ### QuestRunner
