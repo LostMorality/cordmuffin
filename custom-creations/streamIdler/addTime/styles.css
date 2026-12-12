@@ -130,3 +130,34 @@
 .vc-ast-bad {
     color: var(--text-danger, var(--red-400));
 }
+
+/* Friends mode's restart box: top middle, so it's seen without covering the job box in the top right. */
+.vc-ast-restart {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    -webkit-app-region: no-drag;
+    box-sizing: border-box;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--background-surface-higher, var(--background-floating));
+    border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--status-warning, #f0b232);
+    box-shadow: var(--shadow-high, 0 8px 24px rgb(0 0 0 / 40%));
+    color: var(--text-default, var(--text-normal));
+    font-size: 14px;
+}
+
+.vc-ast-restart-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
