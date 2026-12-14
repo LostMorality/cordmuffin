@@ -197,7 +197,7 @@ export function noteResult(row: LedgerRow, ok: boolean) {
     job = next;
     end();
     logger.info(`Done: ${next.total}s in ${next.sent.length} sends`);
-    notify(`Done: ${hoursWord(next.total)} sent in ${next.sent.length} send${next.sent.length === 1 ? "" : "s"}. They show on your badge in about 1.5 to 3 hours.`, "success");
+    notify(`Done: ${hoursWord(next.total)} sent in ${next.sent.length} send${next.sent.length === 1 ? "" : "s"}. Discord adds them to your badge on its own schedule, which can take up to a day.`, "success");
 }
 
 // Accepted sends for this job the saved job missed (it was saved before the answer came, or the answer came while
