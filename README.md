@@ -1293,7 +1293,7 @@ Renamed from StreamTimeFarmer (folder `streamTimeFarmer`) in December 2026.
 
 **Connects to:** discord.com and Discord's voice servers, plus GitHub for Equicord's web build. Details below.
 
-Earns Streaming badge time by streaming to a second account of yours. That account runs hidden inside your same Discord, so you don't need a second Discord install. Discord counts the time as it happens: an hour watched is an hour on the badge.
+Earns Streaming badge time by streaming to a second account of yours. That account runs hidden inside your same Discord, so you don't need a second Discord install. Every hour watched counts as an hour on the badge, but the badge itself only updates when Discord gets to it. That can be a few hours or most of a day, so don't judge it the same evening.
 
 <img src="docs/stream-farm-settings.png" alt="StreamIdler's settings with a second account logged in (placeholder account shown)" width="380"> <img src="docs/stream-farm-widget.png" alt="The call widget in the bottom-right corner" width="280">
 
@@ -1420,7 +1420,8 @@ A small box in the top-right corner then shows:
 - Only reports of the farm's own window are changed.
 - A stream of your screen, a window you picked or a Go Live you start yourself is never touched, unless **Friends mode** is on.
 - Nothing is changed while no job is running.
-- Each send shows up on the badge about 1.5 to 3 hours after it goes out.
+- Sends don't show up on the badge right away. Discord adds them on its own schedule, which has ranged from about 3 hours to over 10 (December 2026). Give it a full day before deciding something is wrong.
+- A send marked **Sent** in the log means Discord accepted it. The badge catching up is up to Discord.
 
 **Things to know**
 - Keep Discord open. A job survives a restart and carries on where it stopped.
