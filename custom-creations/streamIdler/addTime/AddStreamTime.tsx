@@ -99,7 +99,7 @@ function AddStreamTime({ modalProps }: { modalProps: RenderModalProps; }) {
             ]}
         >
             <Notice.Warning className={cl("notice")}>
-                The badge doesn't change right away. Each send shows up on it about 1.5 to 3 hours after it goes out.
+                The badge doesn't change right away. Discord adds each send on its own schedule, anywhere from a few hours to most of a day. Give it a full day.
             </Notice.Warning>
             <div className={cl("hours")}>
                 <Heading tag="h5">Hours</Heading>
