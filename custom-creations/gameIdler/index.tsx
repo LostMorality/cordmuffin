@@ -26,6 +26,7 @@ import { notify } from "./notify";
 import { openReport } from "./report";
 import { type RunEntry, savedRuns } from "./runLog";
 import { beginSession, continueSession, ReportedGame } from "./science";
+import { showFreeNotice } from "./freeNotice";
 
 const NAME = "GameIdler";
 const OLD_NAME = "GameTimeSpoof";
@@ -568,6 +569,7 @@ export default definePlugin({
     },
 
     start() {
+        void showFreeNotice();
         active = true;
         cleanOldState();
         showRenameNotice();
