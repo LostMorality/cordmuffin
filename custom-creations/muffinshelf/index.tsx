@@ -17,6 +17,7 @@ import { installBd, removeBd, startRuntime, stopRuntime } from "./bd/runtime";
 import { DECLARATION_FINDS_KEY } from "./bd/webpack";
 import { settings } from "./settings";
 import { openShelf } from "./Shelf";
+import { showFreeNotice } from "./freeNotice";
 
 function MuffinIcon({ width = 24, height = 24, className }: { width?: number; height?: number; className?: string; }) {
     return (
@@ -73,6 +74,7 @@ export default definePlugin({
     removeBdPlugin: (file: string) => removeBd(file),
 
     start() {
+        void showFreeNotice();
         startRuntime();
     },
 
