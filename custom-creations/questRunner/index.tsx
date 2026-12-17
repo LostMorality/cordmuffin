@@ -25,7 +25,7 @@ const logger = new Logger("QuestRunner");
 const reportVideoProgress: (questId: string, timestamp: number) => Promise<void> = findByCodeLazy(".QUESTS_VIDEO_PROGRESS(");
 const sendHeartbeat: (opts: { questId: string; applicationId?: string; streamKey?: string; terminal?: boolean; }) => Promise<void> = findByCodeLazy(".QUESTS_HEARTBEAT(");
 const enrollQuest: (questId: string, meta: Record<string, unknown>) => Promise<{ type: string; }> = findByCodeLazy('type:"QUESTS_ENROLL_BEGIN",');
-const getProxyTicket: (appId: string) => Promise<string> = findByCodeLazy(".expiresAt>", ".ticket;");
+const fetchProxyTicket: (appId: string) => Promise<string | { ticket?: string | null; } | null> = findByCodeLazy(".expiresAt>", ".ticket;");
 
 const GameStore: { getDetectableGame(id: string): { name?: string; thirdPartySkus?: { distributor: string; id?: string; }[]; executables?: RawExecutable[]; } | null; } = findStoreLazy("GameStore");
 
@@ -245,24 +245,31 @@ function questName(quest: Quest): string {
 }
 
 function progressOf(quest: Quest, task: Task): number {
-    return (quest.userStatus?.progress as Record<string, { value: number; }> | undefined)?.[task.type]?.value ?? 0;
+    const status = quest.userStatus as { progress?: Record<string, { value?: number; }>; streamProgressSeconds?: number; } | undefined;
+    return status?.progress?.[task.type]?.value ?? (quest.config.taskConfigV2 ? 0 : status?.streamProgressSeconds ?? 0);
 }
 
+// A missing date means no limit on that side, so a renamed or dropped field can't hide every quest.
 function isLive(quest: Quest): boolean {
     const now = Date.now();
-    return new Date(quest.config.expiresAt).getTime() > now && new Date(quest.config.startsAt).getTime() <= now;
+    const ends = quest.config.expiresAt ? new Date(quest.config.expiresAt).getTime() : NaN;
+    const starts = quest.config.startsAt ? new Date(quest.config.startsAt).getTime() : NaN;
+    return !(ends <= now) && !(starts > now);
 }
 
 // force: the user asked for this quest on its card, so its kind counts as on.
 function pickTask(quest: Quest, force = forced.has(quest.id)): { task: Task; kind: RunKind; } | null {
-    const config = quest.config.taskConfigV2 as { tasks: Partial<Record<TaskType, Task>>; joinOperator?: string; } | undefined;
-    const tasks = config?.tasks;
-    if (!tasks || (config.joinOperator === "and" && Object.keys(tasks).length > 1)) return null;
+    const config = (quest.config.taskConfigV2 ?? quest.config.taskConfig) as { tasks?: Partial<Record<TaskType, Task>>; joinOperator?: string; } | undefined;
+    if (!config?.tasks || (config.joinOperator === "and" && Object.keys(config.tasks).length > 1)) return null;
+    // Older and newer configs don't always repeat the type inside each task; the key is what progress is filed under.
+    const tasks: Partial<Record<TaskType, Task>> = {};
+    for (const [key, task] of Object.entries(config.tasks)) if (task) tasks[key as TaskType] = { ...task, type: key as TaskType };
 
     const s = settings.store;
     const video = tasks.WATCH_VIDEO ?? tasks.WATCH_VIDEO_ON_MOBILE;
     if (video && (s.videos || force)) return { task: video, kind: "video" };
-    if (tasks.PLAY_ON_DESKTOP && (s.games || s.direct || force)) return { task: tasks.PLAY_ON_DESKTOP, kind: s.games || force ? "game" : "direct" };
+    const play = tasks.PLAY_ON_DESKTOP ?? tasks.PLAY_ON_DESKTOP_V2;
+    if (play && (s.games || s.direct || force)) return { task: play, kind: s.games || force ? "game" : "direct" };
     if (tasks.ACHIEVEMENT_IN_ACTIVITY && (s.achievements || force)) return { task: tasks.ACHIEVEMENT_IN_ACTIVITY, kind: "achievement" };
     const direct = tasks.PLAY_ACTIVITY ?? tasks.PLAY_ON_XBOX ?? tasks.PLAY_ON_PLAYSTATION;
     if (direct && (s.direct || force)) return { task: direct, kind: "direct" };
@@ -274,6 +281,29 @@ function toast(text: string, variant: "default" | "success" | "critical" = "defa
 }
 
 // Discord's REST calls reject with the raw response ({ status, body }) and its flux errors carry status too.
+function shortError(e: unknown): string {
+    const body = (e as { body?: { message?: string; }; } | null | undefined)?.body?.message;
+    const text = body ?? (e instanceof Error ? e.message : String(e));
+    return text.replace(/\s+/g, " ").slice(0, 80) || "unknown error";
+}
+
+// Discord's helper returned the ticket itself in older builds and { ticket, prefetched } now; ask the API directly if it's gone.
+async function getProxyTicket(appId: string): Promise<string> {
+    let ticket: string | null | undefined;
+    try {
+        const res = await fetchProxyTicket(appId);
+        ticket = typeof res === "string" ? res : res?.ticket;
+    } catch (e) {
+        logger.warn("Discord's proxy ticket helper failed, asking the API", e);
+    }
+    if (!ticket) {
+        const res = await RestAPI.post({ url: `/applications/${appId}/proxy-tickets`, body: { use_stateless_ticket: true } });
+        ticket = (res.body as { ticket?: string; } | undefined)?.ticket;
+    }
+    if (typeof ticket !== "string" || !ticket) throw new Error("No proxy ticket");
+    return ticket;
+}
+
 function rateLimited(e: unknown): boolean {
     return (e as { status?: number; } | null | undefined)?.status === 429 || String(e).includes("429");
 }
@@ -313,11 +343,14 @@ function evaluate() {
     if (!started || !UserStore.getCurrentUser()) return;
 
     if (QuestStore.isQuestAccessSuspended) {
-        if (!warnedSuspended) toast("Quest access is suspended on this account. QuestRunner is paused.", "critical");
+        if (!warnedSuspended) {
+            toast("Quest access is suspended on this account. QuestRunner is paused.", "critical");
+            stopAll();
+        }
         warnedSuspended = true;
-        stopAll();
         return;
     }
+    warnedSuspended = false;
 
     const toEnroll: Quest[] = [];
     const hidden = questifyHidden();
@@ -455,6 +488,7 @@ function startRun(quest: Quest, task: Task, kind: RunKind) {
         if (run.abort.signal.aborted) return;
         logger.error(`${run.name} failed`, e);
         if (rateLimited(e)) problem(run, "Discord is rate limiting quest progress. Trying again in 5 minutes.");
+        else problem(run, `Something went wrong (${shortError(e)}). Trying again in 5 minutes.`);
         if (run.kind === "achievement") forced.delete(run.questId);
         failedAt.set(run.questId, Date.now());
         finishRun(run, false);
@@ -522,6 +556,11 @@ function patchRunningGames() {
     const store = RunningGameStore as unknown as GameStoreShape;
     const getRunning = store.getRunningGames;
     const getForPID = store.getGameForPID;
+    // If Discord renames this, wrapping a missing method would break game detection client-wide.
+    if (typeof getRunning !== "function") {
+        logger.error("RunningGameStore.getRunningGames is missing; stand-in reporting is off");
+        return;
+    }
     realRunningGames = getRunning;
     realGameForPID = getForPID ?? null;
     store.getRunningGames = ourRunningGames = function (this: unknown) {
@@ -582,7 +621,7 @@ function stopAllStandIns() {
     Native.stopAllGames().catch(e => logger.warn("couldn't stop the stand-in games", e));
 }
 
-interface RawExecutable { os?: string; name?: string; is_launcher?: boolean; isLauncher?: boolean; }
+interface RawExecutable { os?: string; name?: string; is_launcher?: boolean; isLauncher?: boolean; arguments?: string | null; }
 
 // Discord throws some executables away before a quest can ever see them, so a stand-in named after
 // one is detected by nothing and the quest sits at zero until it times out. Two separate filters:
@@ -604,9 +643,12 @@ function exeExcluded(name: string): boolean {
 
 // Discord returns these in no particular order, so the pick is sorted: the same game always claims
 // the same binary instead of a different one each run.
-function pickExe(...sources: (RawExecutable[] | undefined)[]): string | null {
+// Only .exe names: some entries are data files (aion.bin, gameguard.des) that no stand-in can be.
+// Without a usable exe the quest falls back to reporting the game straight to Discord.
+function pickExe(...sources: (RawExecutable[] | undefined)[]): { exe: string; args: string[]; } | null {
     const launchers = new Set<string>();
     const names: string[] = [];
+    const argsOf = new Map<string, string[]>();
 
     for (const list of sources) {
         for (const entry of list ?? []) {
@@ -614,12 +656,14 @@ function pickExe(...sources: (RawExecutable[] | undefined)[]): string | null {
             const name = entry.name.replace(/^>/, "");
             if (entry.is_launcher ?? entry.isLauncher) launchers.add(name.toLowerCase());
             if (!names.includes(name)) names.push(name);
+            // Some games are only told apart by their launch arguments ("hl2.exe -game tf").
+            if (typeof entry.arguments === "string" && entry.arguments.trim() && !argsOf.has(name)) argsOf.set(name, entry.arguments.trim().split(/\s+/));
         }
     }
 
-    const usable = names.filter(name => !launchers.has(name.toLowerCase()) && !exeExcluded(name));
+    const usable = names.filter(name => /\.exe$/i.test(name) && !launchers.has(name.toLowerCase()) && !exeExcluded(name));
     usable.sort((a, b) => Number(SECONDARY_EXE.test(a)) - Number(SECONDARY_EXE.test(b)) || a.localeCompare(b));
-    return usable[0] ?? null;
+    return usable[0] ? { exe: usable[0], args: argsOf.get(usable[0]) ?? [] } : null;
 }
 
 // Games with no PC executable in Discord's list (often brand-new releases) can still be detected
@@ -632,8 +676,9 @@ async function lookupExe(appId: string): Promise<GameLaunch> {
     const app = (res.body as { id: string; name: string; executables?: RawExecutable[]; third_party_skus?: { distributor: string; id?: string; }[]; }[])?.[0];
     const name = app?.name ?? "Game";
     // The games database carries the launcher flag even when /applications/public leaves it out.
-    let exe = pickExe(app?.executables, GameStore.getDetectableGame(appId)?.executables);
-    let args: string[] = [];
+    const picked = pickExe(app?.executables, GameStore.getDetectableGame(appId)?.executables);
+    let exe = picked?.exe ?? null;
+    let args: string[] = picked?.args ?? [];
 
     const epicSku = (app?.third_party_skus ?? GameStore.getDetectableGame(appId)?.thirdPartySkus ?? []).find(s => s.distributor === "epic" && s.id)?.id;
     if (!exe && epicSku) {
