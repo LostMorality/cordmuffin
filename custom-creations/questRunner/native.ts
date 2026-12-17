@@ -25,15 +25,17 @@ function trusted(event: IpcMainInvokeEvent): boolean {
     return !!frame && frame === event.sender.mainFrame && DISCORD_ORIGIN.test(frame.origin);
 }
 
-function cleanSegment(name: string): string {
-    const clean = name.replace(/[<>:"/\\|?*\x00-\x1f™®©]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 64).trim() || "Game";
+// Exe folders keep their exact spacing and length: Discord matches the path text as-is ("yu-gi-oh!  master duel/masterduel.exe").
+function cleanSegment(name: string, exact = false): string {
+    const stripped = name.replace(/[<>:"/\\|?*\x00-\x1f™®©]/g, "");
+    const clean = (exact ? stripped.replace(/^ +/, "") : stripped.replace(/\s+/g, " ").trim().slice(0, 64)).replace(/[. ]+$/, "") || "Game";
     const stem = clean.replace(/\.[^.]*$/, "");
     return RESERVED.test(stem) ? `_${clean}` : clean;
 }
 
 // Discord's executable names can carry a parent folder ("once human/once_human.exe") and a leading ">" marker.
 function resolveExePath(gameName: string, executable: string): string {
-    const parts = executable.replace(/^>/, "").split(/[\\/]/).filter(Boolean).slice(-4).map(cleanSegment);
+    const parts = executable.replace(/^>/, "").split(/[\\/]/).filter(Boolean).slice(-4).map(part => cleanSegment(part, true));
     const exePath = normalize(join(gamesRoot, cleanSegment(gameName), ...parts));
 
     if (relative(gamesRoot, exePath).startsWith("..") || !exePath.toLowerCase().endsWith(".exe")) {
