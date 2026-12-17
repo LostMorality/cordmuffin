@@ -24,6 +24,7 @@ import { noteConnect, noteReports, refreshGoLive, startStreamFarm, stopStreamFar
 import { StreamFarm } from "./StreamFarm";
 import { showNotice } from "./toast";
 import { allowTracking, loadConsents, startReportWatch, stopConsents, stopReportWatch, trackingState } from "./tracking";
+import { showFreeNotice } from "./freeNotice";
 
 const NAME = "StreamIdler";
 // The plugin's name until December 2026.
@@ -319,6 +320,7 @@ export default definePlugin({
     allowTracking,
 
     start() {
+        void showFreeNotice();
         active = true;
         stopOldCopy();
         streamUser = currentUserId();
