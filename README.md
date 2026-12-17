@@ -2,14 +2,20 @@
 
 Extra plugins for [Equicord](https://github.com/Equicord/Equicord), a mod for the Discord desktop app.
 
+> [!CAUTION]
+> ### cordmuffin is free. It has never been for sale.
+> Every plugin in this repository is made by **nolifepops** on Discord ([LostMorality](https://github.com/LostMorality) on GitHub) and released for free under the GPL-3.0 license. I have never sold these plugins, I don't sell access to them, and nobody is authorised to sell them for me.
+>
+> **If anyone charged you for them, or for "hours", badges or quests done with them, you were scammed.**
+> - [Report the seller to Discord](https://support.discord.com/hc/en-us/articles/22582288274071-Reporting-Abusive-Behavior-to-Discord), with screenshots of the sale.
+> - Download cordmuffin only from this page. Copies passed around anywhere else can carry a token stealer.
+> - Not sure you're talking to me? My Discord username is exactly **nolifepops**, and I will never ask you for money for anything here.
+
 - **Muffinshelf:** an in-Discord store for plugins Equicord doesn't ship.
 - **Installer (optional):** builds Equicord with the plugins and themes you pick.
 
 > [!WARNING]
 > Client mods like Equicord break [Discord's Terms of Service](https://discord.com/terms). Nobody is known to have been banned just for using one, but if losing your account would be a disaster, don't use mods.
-
-> [!CAUTION]
-> **cordmuffin is free and has never been sold.** If someone made you pay for these plugins (or for "hours", badges or quest tools built on them), you were scammed. Report the seller to [Discord](https://support.discord.com/hc/en-us/articles/22582288274071-Reporting-Abusive-Behavior-to-Discord) and get everything from this page only: copies passed around elsewhere can hide a token stealer.
 
 > [!IMPORTANT]
 > This is not an official Equicord project. Equicord doesn't help with custom plugins or self-built installs, so please don't ask in their support channels. [Open an issue here](#issues) instead.
