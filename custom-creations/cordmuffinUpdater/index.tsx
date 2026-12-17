@@ -25,6 +25,7 @@ import definePlugin, { OptionType, type PluginNative } from "@utils/types";
 import { React, Select, SettingsRouter } from "@webpack/common";
 
 import type { ChangelogSection, CheckResult, Info, UpdateResult } from "./native";
+import { showFreeNotice } from "./freeNotice";
 
 const Native = VencordNative.pluginHelpers.CordmuffinUpdater as PluginNative<typeof import("./native")>;
 const logger = new Logger("CordmuffinUpdater");
@@ -569,6 +570,7 @@ export default definePlugin({
     openSettings,
 
     start() {
+        void showFreeNotice();
         started = true;
         status.checkedAt = settings.store.lastChecked ?? 0;
         SettingsPlugin.customEntries.push({
