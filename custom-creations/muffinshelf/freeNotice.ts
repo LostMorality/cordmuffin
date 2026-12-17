@@ -6,18 +6,32 @@
 
 import * as DataStore from "@api/DataStore";
 import { onceReady } from "@webpack";
-import { Alerts } from "@webpack/common";
+import { Alerts, React } from "@webpack/common";
 
 // People sell these plugins to others and then hand over a link to the free repo. Tell every user once that cordmuffin
-// is free and where the real copy lives. Several cordmuffin plugins ship this same file; the shared key and the global
-// flag make sure only one of them ever shows it.
+// is free, who makes it and where the real copy lives. Several cordmuffin plugins ship this same file; the shared key
+// and the global flag make sure only one of them ever shows it.
 const SEEN_KEY = "cordmuffin-free-notice-v1";
 const GLOBAL_FLAG = Symbol.for("cordmuffin.freeNotice");
 const REPO = "https://github.com/LostMorality/cordmuffin";
+const AUTHOR = "nolifepops";
 
 function openRepo() {
     if (VencordNative?.native?.openExternal) void VencordNative.native.openExternal(REPO);
     else window.open(REPO, "_blank", "noopener");
+}
+
+function body() {
+    const p = (style: React.CSSProperties, ...children: React.ReactNode[]) =>
+        React.createElement("p", { style: { margin: "0 0 10px", ...style } }, ...children);
+    const b = (text: string) => React.createElement("strong", null, text);
+    return React.createElement(
+        "div",
+        { style: { lineHeight: 1.45 } },
+        p({}, "Every cordmuffin plugin is made by ", b(AUTHOR), " on Discord and is free. It has never been sold, and nobody is allowed to sell it."),
+        p({}, b("If you paid anyone for it, you were scammed."), " Report the seller to Discord and ask your bank or payment app for your money back."),
+        p({ margin: 0 }, "Only download cordmuffin from the official GitHub page. Copies from anywhere else can hide a token stealer.")
+    );
 }
 
 export async function showFreeNotice() {
@@ -31,10 +45,10 @@ export async function showFreeNotice() {
         await onceReady;
         await DataStore.set(SEEN_KEY, true);
         Alerts.show({
-            title: "cordmuffin is free",
-            body: "Every cordmuffin plugin is free and has never been sold. If someone made you pay for it, you were scammed: report them to Discord. The only real copy is on GitHub; copies from anywhere else can hide a token stealer.",
-            confirmText: "Got it",
-            cancelText: "Open GitHub",
+            title: `cordmuffin by ${AUTHOR} is free`,
+            body: body(),
+            confirmText: "I understand",
+            cancelText: "Official GitHub",
             onCancel: openRepo
         });
     } catch {
