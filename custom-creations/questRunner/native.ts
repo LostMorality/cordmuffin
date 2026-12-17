@@ -33,9 +33,10 @@ function cleanSegment(name: string, exact = false): string {
     return RESERVED.test(stem) ? `_${clean}` : clean;
 }
 
-// Discord's executable names can carry a parent folder ("once human/once_human.exe") and a leading ">" marker.
+// Discord's executable names can carry parent folders ("dungeon defenders 2/dundef2/binaries/win32/dundefgame.exe")
+// and a leading ">" marker. Every folder is kept: Discord matches the whole tail of the path.
 function resolveExePath(gameName: string, executable: string): string {
-    const parts = executable.replace(/^>/, "").split(/[\\/]/).filter(Boolean).slice(-4).map(part => cleanSegment(part, true));
+    const parts = executable.replace(/^>/, "").split(/[\\/]/).filter(Boolean).filter(part => part !== "." && part !== "..").slice(-8).map(part => cleanSegment(part, true));
     const exePath = normalize(join(gamesRoot, cleanSegment(gameName), ...parts));
 
     if (relative(gamesRoot, exePath).startsWith("..") || !exePath.toLowerCase().endsWith(".exe")) {
@@ -87,7 +88,8 @@ export async function launchGame(event: IpcMainInvokeEvent, appId: string, gameN
         return { pid: null, path: "", error: String(e) };
     }
 
-    const safeArgs = args.filter(a => /^-[\w.=-]+$/.test(a));
+    // Flags and plain words only ("-game tf", "net.minecraft.client.main.Main"); spawn passes them without a shell.
+    const safeArgs = args.filter(a => /^-?[\w.=-]+$/.test(a)).slice(0, 16);
     const child = spawn(exePath, safeArgs, {
         cwd: dirname(exePath),
         detached: true,
