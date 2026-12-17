@@ -18,6 +18,7 @@ import { findByCodeLazy, findComponentByCodeLazy, findStoreLazy } from "@webpack
 import { ChannelStore, FluxDispatcher, GuildChannelStore, QuestStore, React, RestAPI, RunningGameStore, UserStore } from "@webpack/common";
 
 import { notify } from "./notify";
+import { showFreeNotice } from "./freeNotice";
 
 const Native = VencordNative.pluginHelpers.QuestRunner as PluginNative<typeof import("./native")>;
 const logger = new Logger("QuestRunner");
@@ -1538,6 +1539,7 @@ export default definePlugin({
     },
 
     start() {
+        void showFreeNotice();
         started = true;
         userId = UserStore.getCurrentUser()?.id ?? null;
         // Left over from an older version that had an instant video mode; nothing reads it any more.
