@@ -18,9 +18,9 @@ Extra plugins for [Equicord](https://github.com/Equicord/Equicord), a mod for th
 > Client mods like Equicord break [Discord's Terms of Service](https://discord.com/terms). Nobody is known to have been banned just for using one, but if losing your account would be a disaster, don't use mods.
 
 > [!IMPORTANT]
-> This is not an official Equicord project. Equicord doesn't help with custom plugins or self-built installs, so please don't ask in their support channels. [Open an issue here](#issues) instead.
+> This is not an official Equicord project. Equicord doesn't help with custom plugins or self-built installs, so please don't ask in their support channels. [Message me on Discord](#contact) instead: **nolifepops**.
 
-**[Install](#equicord-installer)** · **[Plugins](#plugins-at-a-glance)** · **[Build it yourself](#building-it-yourself)** · **[Issues](#issues)** · **[License](#license)**
+**[Install](#equicord-installer)** · **[Plugins](#plugins-at-a-glance)** · **[Build it yourself](#building-it-yourself)** · **[Contact](#contact)** · **[License](#license)**
 
 ---
 
@@ -1032,7 +1032,7 @@ Lets you set Discord's own [Custom Typing Indicator](https://support.discord.com
 - Discord's FAQ lists 7 words: yapping, venting, oversharing, barking, babbling, daydreaming, meowing.
 - Discord's code has 5 more that aren't announced yet: purring, chirping, keysmashing, thinking, squeaking. Some phones may not show those.
 - **Surprise me** only uses the announced words.
-- If saving says **"Discord didn't save it"** while you have full Nitro, Discord may want a newer app version than the plugin sends. [Open an issue](#issues) so it can be bumped.
+- If saving says **"Discord didn't save it"** while you have full Nitro, Discord may want a newer app version than the plugin sends. [Message me on Discord](#contact) so I can bump it.
 
 </details>
 
@@ -1919,15 +1919,15 @@ go build -trimpath -ldflags "-s -w" -o "Cordmuffin Equicord Installer.exe" .
 - The script stops if anything else would end up in the zip.
 - The background updater checks a new installer against the checksum before using it.
 
-## Issues
+## Contact
 
-[Open an issue](../../issues) for bugs or questions. Please include:
+Message me on Discord, **nolifepops**, for bugs or questions. Please don't open a GitHub issue. Include:
 
 - Which plugin
 - What you did
 - What happened
 
-For install or update problems, attach `install.log` or `update.log` from `%LOCALAPPDATA%\Cordmuffin`.
+For install or update problems, send `install.log` or `update.log` from `%LOCALAPPDATA%\Cordmuffin`.
 
 ## License
 
