@@ -210,6 +210,7 @@ async function checkNow(auto: boolean) {
     if (!started || status.phase === "checking" || status.phase === "updating") return;
     // Closed with its X, the bar is gone without us knowing; a later check may show it again.
     if (notice !== undefined && currentNotice?.[1] !== notice && !noticesQueue.some(n => n[1] === notice)) notice = undefined;
+    const before = { phase: status.phase, message: status.message };
     setStatus({ phase: "checking", message: "" });
     let r: CheckResult;
     try {
@@ -220,6 +221,11 @@ async function checkNow(auto: boolean) {
     // Stopped while GitHub was being asked: nothing more may start.
     if (!started) {
         setStatus({ phase: "idle" });
+        return;
+    }
+    // Checking was turned off meanwhile: an automatic check may not go on to update anything.
+    if (auto && !settings.store.checkForUpdates) {
+        setStatus(before);
         return;
     }
     if (!r.supported) {
