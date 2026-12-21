@@ -72,6 +72,8 @@ export interface ShaderStatus {
     // Identifies the values baked into the installed shader; "old" for a shader from an older plugin version.
     fingerprint: string | null;
     loadedAtStartup: { state: ShaderState; fingerprint: string | null; };
+    // The settings a sync used, written the same way as the settings page's own key.
+    settingsKey?: string;
     // Discord's file was replaced by something other than this plugin (a Discord update) after it was loaded.
     replaced: boolean;
     screens: ScreenReport[];
@@ -337,16 +339,35 @@ function writeSwap(file: string, data: Buffer, aside: string) {
     }
 }
 
-const validOriginal = (path: string, size?: number) => {
+const validOriginal = (path: string) => {
     try {
-        const buf = readFileSync(path);
-        if (size != null && buf.length !== size) return false;
-        const found = findShader(buf);
+        const found = findShader(readFileSync(path));
         return !!found && !found.patched;
     } catch {
         return false;
     }
 };
+
+// True when every part of the file is either the same as the backup or was never written (all zeros), which is what a
+// crash or power loss during a swap leaves. The shader itself is skipped, since a patched one differs anyway.
+// A file from another Discord version that this plugin can't read has other content and must be left alone.
+function cutShort(buf: Buffer, backup: string) {
+    try {
+        const orig = readFileSync(backup);
+        const found = findShader(orig);
+        if (!found || found.patched || orig.length !== buf.length) return false;
+        const end = found.pos + found.blob.length;
+        for (let at = 0; at < buf.length; at += 4096) {
+            const stop = Math.min(at + 4096, buf.length);
+            if (at < end && stop > found.pos) continue;
+            const part = buf.subarray(at, stop);
+            if (!part.equals(orig.subarray(at, stop)) && part.some(b => b !== 0)) return false;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 // Patches the file to `want`, or restores the original when `want` is null. Reads the module once.
 function syncFile(file: string, want: number[] | null, repaired = false): FileResult {
@@ -358,8 +379,8 @@ function syncFile(file: string, want: number[] | null, repaired = false): FileRe
         const backup = file + BACKUP_SUFFIX;
 
         if (!found) {
-            // Same size as the original but no readable shader (or empty): a swap cut short by a crash or power loss.
-            if (!repaired && existsSync(backup) && (buf.length === 0 || validOriginal(backup, buf.length))) {
+            // Empty or only partly written: a swap cut short by a crash or power loss.
+            if (!repaired && (buf.length === 0 ? validOriginal(backup) : cutShort(buf, backup))) {
                 swapIn(file, backup, stalePath(file));
                 return syncFile(file, want, true);
             }
@@ -587,7 +608,9 @@ function settingsNow() {
     const brightness = typeof s?.brightness === "number" && Number.isFinite(s.brightness) ? s.brightness : 100;
     // 1 means the highlight roll-off is off. NaN and non-numbers fail the comparisons.
     const knee = typeof s?.highlights === "number" && s.highlights >= 0.5 && s.highlights <= 0.99 ? s.highlights : 1;
-    return { on, brightness, knee };
+    // The settings page sees the defaults for anything that was never changed, so they are filled in here too.
+    const key = [s?.mode === "discord", s?.accurateShader ?? true, s?.brightness ?? 100, s?.highlights ?? 1].join("|");
+    return { on, brightness, knee, key };
 }
 
 function makePlan(screens: Screen[], brightness: number, knee: number): Plan {
@@ -648,6 +671,9 @@ let loaded: ShaderStatus["loadedAtStartup"] = { state: "unknown", fingerprint: n
 let cached: { key: string; core: Core; } | null = null;
 let refreshing: Promise<void> | null = null;
 let probed = false;
+// What the last sync used, so a late answer from Windows is applied without picking up settings nobody applied yet.
+let lastUsed: ReturnType<typeof settingsNow> | null = null;
+let lateSync = false;
 // Keys (path, size, time) of the voice file as this plugin left it. Any other key means Discord replaced it.
 const ownKeys = new Set<string>();
 let replaced = false;
@@ -723,10 +749,12 @@ function inspect(): ShaderStatus {
     }
 }
 
-function sync(forceOff = false): ShaderStatus {
+function sync(forceOff = false, using = settingsNow()): ShaderStatus {
     try {
-        const { on, brightness, knee } = settingsNow();
-        const want = on && !forceOff ? makePlan(detected.screens, brightness, knee).values : null;
+        const { brightness, knee, key } = using;
+        const on = using.on && !forceOff;
+        lastUsed = { ...using, on };
+        const want = on ? makePlan(detected.screens, brightness, knee).values : null;
         const folders = voiceFolders();
         for (const { dir, file } of folders) {
             try { recoverMissing(dir); } catch { /* reported as missing below */ }
@@ -742,7 +770,7 @@ function sync(forceOff = false): ShaderStatus {
         try {
             if (files.length) cached = { key: fileKey(files[files.length - 1]), core };
         } catch { /* the status is read from the file next time */ }
-        return finish(core);
+        return { ...finish(core), settingsKey: key };
     } catch (e) {
         return failed(e);
     }
@@ -799,7 +827,17 @@ export async function syncShader(_: unknown, forceOff = false): Promise<ShaderSt
     if (forceOff !== true) {
         // Turned on after a start with the fix off: Windows hasn't been asked yet.
         if (!probed && (detected.source === "log" || detected.source === "none")) refresh();
-        if (refreshing) await withTimeout(refreshing, 15000);
+        if (refreshing) {
+            await withTimeout(refreshing, 15000);
+            // Windows is still busy. Its answer is applied when it does come.
+            if (refreshing && !lateSync) {
+                lateSync = true;
+                void refreshing.then(() => {
+                    lateSync = false;
+                    if (lastUsed?.on) sync(false, lastUsed);
+                });
+            }
+        }
     }
     return sync(forceOff === true);
 }

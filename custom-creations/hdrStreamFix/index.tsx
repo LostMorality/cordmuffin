@@ -209,7 +209,7 @@ function ShaderStatusRow() {
         try {
             const now = await job();
             if (now.error) logger.error(now.error);
-            appliedKey = key;
+            appliedKey = now.settingsKey ?? key;
             setFailed(false);
             setStatus(now);
         } catch (e) {
@@ -330,7 +330,8 @@ export default definePlugin({
             return;
         }
         if (run !== startRun) return;
-        appliedKey = key;
+        // The settings may have changed while this waited for Windows.
+        appliedKey = now.settingsKey ?? key;
 
         try {
             if (settings.store.mode !== "discord" && patchWorks() === false) {
