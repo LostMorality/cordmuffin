@@ -28,8 +28,8 @@ function body() {
     return React.createElement(
         "div",
         { style: { lineHeight: 1.45 } },
-        p({}, "Every cordmuffin plugin is made by ", b(AUTHOR), " on Discord and is free. It has never been sold, and nobody is allowed to sell it."),
-        p({}, b("If you paid anyone for it, you were scammed."), " Report the seller to Discord and ask your bank or payment app for your money back."),
+        p({}, "Every cordmuffin plugin is made by ", b(AUTHOR), " on Discord and is free to download from the official GitHub page."),
+        p({}, b("If someone charged you for it, you paid for something that is free."), " It wasn't sold by its author, so ask the seller, your bank or your payment app for your money back."),
         p({ margin: 0 }, "Only download cordmuffin from the official GitHub page. Copies from anywhere else can hide a token stealer.")
     );
 }
