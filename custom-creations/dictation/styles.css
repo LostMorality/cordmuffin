@@ -55,6 +55,8 @@
 .vc-dictation-live-text {
     flex: 1;
     min-width: 0;
+    max-height: calc(30vh - 22px);
+    overflow: hidden;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }

@@ -194,18 +194,22 @@ async function fetchTo(url: string, label: string, file: string, spaceFactor = 1
 
 async function fetchArchive(url: string, label: string, dir: string, into = ROOT) {
     const archive = join(ROOT, `${dir}.part`);
-    await fetchTo(url, label, archive, 3);
-    rmSync(join(ROOT, dir), { recursive: true, force: true });
-    mkdirSync(into, { recursive: true });
+    try {
+        await fetchTo(url, label, archive, 3);
+        rmSync(join(ROOT, dir), { recursive: true, force: true });
+        mkdirSync(into, { recursive: true });
 
-    const tar = IS_WIN ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-    await new Promise<void>((resolve, reject) => {
-        const proc = spawn(tar, ["-xf", archive, "-C", into], { windowsHide: true });
-        let err = "";
-        proc.stderr.on("data", d => err += d);
-        proc.on("error", reject);
-        proc.on("close", code => code === 0 ? resolve() : reject(new Error(`Unpacking failed: ${err.trim() || code}`)));
-    }).finally(() => rmSync(archive, { force: true }));
+        const tar = IS_WIN ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+        await new Promise<void>((resolve, reject) => {
+            const proc = spawn(tar, ["-xf", archive, "-C", into], { windowsHide: true });
+            let err = "";
+            proc.stderr.on("data", d => err += d);
+            proc.on("error", reject);
+            proc.on("close", code => code === 0 ? resolve() : reject(new Error(`Unpacking failed: ${err.trim() || code}`)));
+        });
+    } finally {
+        rmSync(archive, { force: true });
+    }
     writeFileSync(join(ROOT, dir, ".ready"), "");
 }
 
@@ -216,8 +220,8 @@ export function install(_: IpcMainInvokeEvent, what: string) {
     if (running) return running;
 
     const job = installQueue.catch(() => { }).then(async () => {
-        mkdirSync(ROOT, { recursive: true });
         try {
+            mkdirSync(ROOT, { recursive: true });
             if (what === "grammar") {
                 if (!LLAMA_BUILDS[PLATFORM]) throw new Error("Grammar fixing isn't available on this kind of computer.");
                 if (!ready(LLAMA_DIR)) {
@@ -293,8 +297,16 @@ async function using<T>(engine: Engine, work: () => Promise<T>) {
     }
 }
 
-function launch(key: string, name: string, file: string, args: (port: number) => string[], probe: (port: number) => Promise<boolean>) {
+// Goes up every time the engines are unloaded, so a start that was still under way then doesn't leave one running.
+let unloads = 0;
+
+function checkWanted(started: number) {
+    if (started !== unloads) throw new Error("Dictation was turned off.");
+}
+
+function launch(started: number, key: string, name: string, file: string, args: (port: number) => string[], probe: (port: number) => Promise<boolean>) {
     return freePort().then(port => {
+        checkWanted(started);
         const libDir = join(dirname(file), "..", "lib");
         const libPath = [dirname(file), libDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(":");
         const proc = spawn(file, args(port), {
@@ -387,12 +399,15 @@ function startSpeech(model: SpeechModel) {
 }
 
 async function switchSpeech(): Promise<Engine> {
+    const started = unloads;
     for (;;) {
+        checkWanted(started);
         const want = speechWanted;
         // A start can finish in the moment it was being stopped for a newer request.
         if (speech?.proc.killed) stopEngine(speech);
         if (speech && speech.key !== want) {
             while (speech?.busy) await drained(speech);
+            checkWanted(started);
             if (want !== speechWanted) continue;
         }
         if (speech?.key === want) {
@@ -402,24 +417,24 @@ async function switchSpeech(): Promise<Engine> {
         }
         speechCancelled = false;
         try {
-            const engine = await launchSpeech(want);
+            const engine = await launchSpeech(started, want);
             if (want === speechWanted && !engine.proc.killed) {
                 touch(engine);
                 return engine;
             }
         } catch (e) {
             // A start stopped for a newer request goes round again, even if that request switched straight back.
-            if (want === speechWanted && !speechCancelled) throw e;
+            if (started !== unloads || want === speechWanted && !speechCancelled) throw e;
         }
     }
 }
 
-async function launchSpeech(model: SpeechModel) {
+async function launchSpeech(started: number, model: SpeechModel) {
     if (!SHERPA_DIR || !ready(SHERPA_DIR) || !ready(SPEECH[model].dir)) throw new Error("The speech model isn't downloaded yet.");
     stopEngine(speech);
 
     const file = join(ROOT, SHERPA_DIR, "bin", exe("sherpa-onnx-offline-websocket-server"));
-    const engine = await launch(model, "speech engine", file, port => [
+    const engine = await launch(started, model, "speech engine", file, port => [
         ...SPEECH[model].args(join(ROOT, SPEECH[model].dir)),
         `--port=${port}`,
         `--num-threads=${Math.max(2, Math.min(8, CORES))}`,
@@ -462,7 +477,9 @@ function startGrammar() {
 }
 
 async function launchGrammar() {
+    const started = unloads;
     const tier = GRAMMAR[await grammarTier()];
+    checkWanted(started);
     if (grammar?.key === tier.file) {
         const engine = grammar;
         await engine.ready;
@@ -485,14 +502,14 @@ async function launchGrammar() {
     ];
     const probe = (port: number) => fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) }).then(r => r.ok);
 
-    let engine = await launch(tier.file, "grammar engine", file, port => [...base, "--port", String(port), ...useGpu ? ["--device", gpu.name, "-ngl", "999"] : ["--device", "none", "-ngl", "0"]], probe);
+    let engine = await launch(started, tier.file, "grammar engine", file, port => [...base, "--port", String(port), ...useGpu ? ["--device", gpu.name, "-ngl", "999"] : ["--device", "none", "-ngl", "0"]], probe);
     grammar = engine;
     try {
         await engine.ready;
     } catch (e) {
         stopEngine(engine);
-        if (!useGpu) throw e;
-        engine = await launch(tier.file, "grammar engine", file, port => [...base, "--port", String(port), "--device", "none", "-ngl", "0"], probe);
+        if (!useGpu || started !== unloads) throw e;
+        engine = await launch(started, tier.file, "grammar engine", file, port => [...base, "--port", String(port), "--device", "none", "-ngl", "0"], probe);
         grammar = engine;
         await engine.ready.catch(err => {
             stopEngine(engine);
@@ -611,13 +628,19 @@ export async function fixGrammar(_: IpcMainInvokeEvent, text: string) {
     }));
     if (!res.ok) throw new Error(`The grammar engine answered ${res.status}.`);
 
-    const out = ((await res.json()) as { choices?: { message?: { content?: string; }; }[]; }).choices?.[0]?.message?.content ?? "";
+    const choice = ((await res.json()) as { choices?: { message?: { content?: string; }; finish_reason?: string; }[]; }).choices?.[0];
+    // Cut off at the length limit, so the end of the message is missing: what was said beats half a correction.
+    if (choice?.finish_reason === "length") return text;
+    const out = choice?.message?.content ?? "";
     const cleaned = out.replace(/<think>[\s\S]*?<\/think>/g, "").trim().replace(/^"([\s\S]*)"$/, "$1").replace(/\s*—\s*|\s+–\s+/g, ", ").trim();
     if (!cleaned || cleaned.length > text.length * 1.5 + 20 || cleaned.length < text.length * 0.6) return text;
     return cleaned;
 }
 
 export function unload() {
+    unloads++;
+    speechSwitch = null;
+    grammarStarting = null;
     stopEngine(speech);
     stopEngine(grammar);
 }

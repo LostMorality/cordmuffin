@@ -17,7 +17,7 @@ import { sleep } from "@utils/misc";
 import { useForceUpdater } from "@utils/react";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
 import { findComponentByCodeLazy } from "@webpack";
-import { Alerts, ComponentDispatch, ContextMenuApi, MediaEngineStore, Menu, ReactDOM, SelectedChannelStore, useEffect, useState } from "@webpack/common";
+import { Alerts, ComponentDispatch, ContextMenuApi, MediaEngineStore, Menu, ReactDOM, SelectedChannelStore, useEffect, useRef, useState } from "@webpack/common";
 
 import { notify } from "./notify";
 
@@ -173,6 +173,8 @@ const PREVIEW_EVERY = SAMPLE_RATE * 0.6;
 const MAX_SEGMENT = SAMPLE_RATE * 25;
 
 interface Recording {
+    // The model picked when this recording began; a switch made meanwhile counts from the next one.
+    model: ReturnType<typeof currentModel>;
     stream: MediaStream;
     ctx: AudioContext;
     timer: ReturnType<typeof setTimeout>;
@@ -416,7 +418,7 @@ async function pumpPreview(rec: Recording) {
     rec.busy = true;
     if (!commit) rec.lastPreview = end;
     try {
-        const text = applyPunctuation(cleanText((await Native.transcribe(currentModel(), samplesOf(rec, start, end))).trim()));
+        const text = applyPunctuation(cleanText((await Native.transcribe(rec.model, samplesOf(rec, start, end))).trim()));
         if (recording !== rec) return;
         if (commit) rec.texts[commit.index] = text;
         else if (start === rec.segStart) rec.tentative = text;
@@ -468,7 +470,7 @@ async function startRecording() {
     processor.connect(ctx.destination);
 
     const rec: Recording = {
-        stream, ctx,
+        model, stream, ctx,
         timer: setTimeout(stopRecording, MAX_RECORD_MS),
         started: Date.now(),
         buf: new Float32Array(SAMPLE_RATE * 30),
@@ -578,7 +580,7 @@ async function stopRecording() {
     const gen = generation;
     setPhase("working", "Turning your voice into text");
     try {
-        let text = cleanText(await Native.transcribe(currentModel(), samplesOf(rec, range.start, range.end)));
+        let text = cleanText(await Native.transcribe(rec.model, samplesOf(rec, range.start, range.end)));
         if (gen !== generation) return;
         if (!text) return notify("Didn't catch anything. Try again a bit louder.", "default");
 
@@ -667,7 +669,13 @@ const meterRef = (el: HTMLElement | SVGElement | null) => {
 
 function LiveBubble({ anchor }: { anchor: Element | null; }) {
     const forceUpdate = useForceUpdater();
+    const textRef = useRef<HTMLDivElement>(null);
     const form = anchor?.closest("form") ?? anchor;
+
+    // A long dictation outgrows the bubble; the newest words stay in view.
+    useEffect(() => {
+        if (textRef.current) textRef.current.scrollTop = textRef.current.scrollHeight;
+    });
 
     // The chat box grows with a reply bar, attachments or a longer draft, and narrows when a side panel opens.
     useEffect(() => {
@@ -685,7 +693,7 @@ function LiveBubble({ anchor }: { anchor: Element | null; }) {
             <div ref={meterRef} className={cl("meter", phase === "recording" ? "" : "done")}>
                 <span /><span /><span /><span /><span />
             </div>
-            <div className={cl("live-text", liveText ? "" : "placeholder")}>
+            <div ref={textRef} className={cl("live-text", liveText ? "" : "placeholder")}>
                 {liveText || liveHint || (phase === "recording" ? "Listening..." : progress)}
             </div>
         </div>,
