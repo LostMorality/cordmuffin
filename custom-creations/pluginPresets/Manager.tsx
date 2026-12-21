@@ -331,7 +331,7 @@ function ImportModal({ modalProps }: { modalProps: RenderModalProps; }) {
 }
 
 function RenameModal({ modalProps, preset }: { modalProps: RenderModalProps; preset: Preset; }) {
-    const presets = usePresets();
+    const { list: presets } = usePresets();
     const [name, setName] = useState(preset.name);
     const trimmed = name.trim();
     const taken = !!trimmed && !!presets?.some(p => p.id !== preset.id && p.name.toLowerCase() === trimmed.toLowerCase());
@@ -395,7 +395,7 @@ function PresetRow({ preset }: { preset: Preset; }) {
 }
 
 export function Manager() {
-    const presets = usePresets();
+    const { list: presets, failed: unreadable, retry } = usePresets();
     const [name, setName] = useState("");
     const [saving, setSaving] = useState(false);
     const trimmed = name.trim();
@@ -431,7 +431,14 @@ export function Manager() {
             </div>
             {replaces && <Paragraph className={cl("hint")}>A preset with this name exists. Saving replaces it with what's on now.</Paragraph>}
             {presets === null
-                ? <Paragraph>Loading presets...</Paragraph>
+                ? unreadable
+                    ? (
+                        <div className={cl("save-row")}>
+                            <Paragraph>Your saved presets couldn't be read. They haven't been changed.</Paragraph>
+                            <Button size="small" variant="secondary" onClick={retry}>Try Again</Button>
+                        </div>
+                    )
+                    : <Paragraph>Loading presets...</Paragraph>
                 : presets.length
                     ? <div className={cl("rows")}>{presets.map(p => <PresetRow key={p.id} preset={p} />)}</div>
                     : <Paragraph className={cl("hint")}>No presets yet. Name one above and press Save Current.</Paragraph>}

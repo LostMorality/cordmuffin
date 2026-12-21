@@ -358,13 +358,14 @@ let cache: Preset[] | null = null;
 let loading: Promise<Preset[]> | null = null;
 const listeners = new Set<(list: Preset[]) => void>();
 
+/** Rejects when the saved presets can't be read, so nothing gets written over them. The next call tries again. */
 export function loadPresets() {
     if (cache) return Promise.resolve(cache);
     return loading ??= DataStore.get(STORE_KEY)
         .then(value => (cache = cleanStored(value)))
         .catch(e => {
             logger.error("Couldn't read saved presets", e);
-            return (cache = []);
+            throw e;
         })
         .finally(() => { loading = null; });
 }
@@ -405,10 +406,20 @@ export async function deletePreset(id: string) {
 
 export function usePresets() {
     const [list, setList] = useState<Preset[] | null>(cache);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
-        listeners.add(setList);
-        loadPresets().then(setList);
-        return () => void listeners.delete(setList);
-    }, []);
-    return list;
+        let alive = true;
+        const show = (next: Preset[]) => {
+            setList(next);
+            setFailed(false);
+        };
+        listeners.add(show);
+        loadPresets().then(l => alive && show(l), () => alive && setFailed(true));
+        return () => {
+            alive = false;
+            listeners.delete(show);
+        };
+    }, [attempt]);
+    return { list, failed, retry: () => setAttempt(n => n + 1) };
 }
