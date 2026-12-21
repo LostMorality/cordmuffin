@@ -376,6 +376,8 @@ interface Entry {
 
 const PLUGIN_FILE = /^[^/]+\.plugin\.js$/;
 const entries = new Map<string, Entry>();
+// What each path held before every change to it that's still being saved, oldest first.
+const unsaved = new Map<string, { before?: Entry; }[]>();
 const watchers = new Set<{ dir: string; cb: (event: string, file: string) => void; }>();
 let root = "";
 let hooks: PluginFileHooks;
@@ -467,11 +469,11 @@ function inside(path: unknown, syscall: string) {
     return rel;
 }
 
-function persist(job: () => Promise<unknown>, undo: () => void) {
+function persist(job: () => Promise<unknown>, settle: (saved: boolean) => void) {
     const saved = queue.then(job);
-    queue = saved.catch(e => {
+    queue = saved.then(() => settle(true), e => {
         logger.error("Couldn't save a BetterDiscord plugin file", e);
-        undo();
+        settle(false);
     });
     tracked?.push(saved);
 }
@@ -481,17 +483,30 @@ function persistPlugin(saved: Promise<unknown>) {
     tracked?.push(saved);
 }
 
-// Runs a change to the in-memory files and returns what takes it back, leaving alone whatever was changed since.
+// Runs a change to the in-memory files and returns what to call once it's saved or not. A change that couldn't be
+// saved is taken back, unless the path was changed again since: then the later change goes back past this one instead.
 function change(edit: () => void) {
     const before = new Map(entries);
     edit();
     const after = new Map(entries);
-    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(k => before.get(k) !== after.get(k));
-    return () => {
-        for (const k of changed.reverse()) {
-            if (entries.get(k) !== after.get(k)) continue;
-            const old = before.get(k);
-            if (old) entries.set(k, old);
+    const changed = [...new Set([...before.keys(), ...after.keys()])]
+        .filter(k => before.get(k) !== after.get(k))
+        .map(k => {
+            const mine = { before: before.get(k) };
+            unsaved.set(k, [...unsaved.get(k) ?? [], mine]);
+            return [k, mine] as const;
+        });
+    return (saved: boolean) => {
+        for (const [k, mine] of changed.reverse()) {
+            const waiting = unsaved.get(k) ?? [];
+            const at = waiting.indexOf(mine);
+            if (at === -1) continue;
+            const later = waiting[at + 1];
+            waiting.splice(at, 1);
+            if (!waiting.length) unsaved.delete(k);
+            if (saved) continue;
+            if (later) later.before = mine.before;
+            else if (mine.before) entries.set(k, mine.before);
             else if (![...entries.keys()].some(e => e.startsWith(`${k}/`))) entries.delete(k);
         }
     };
@@ -558,11 +573,11 @@ function writeFileSync(path: unknown, data: any, opts?: any) {
     if (lookup(rel)?.dir) throw fsError("EISDIR", "open", path);
     const bytes = typeof data === "string" ? encode(data, encodingOf(opts)) : toBytes(data).slice();
     const existed = entries.has(key(rel));
-    const undo = change(() => {
+    const settle = change(() => {
         ensureDir(parentOf(rel));
         entries.set(key(rel), { name: nameOf(rel), dir: false, data: bytes, mtime: Date.now() });
     });
-    persist(() => Native.bdFsWrite(rel, toBase64(bytes)), undo);
+    persist(() => Native.bdFsWrite(rel, toBase64(bytes)), settle);
     notify(rel, existed ? "change" : "rename");
 }
 
@@ -585,10 +600,10 @@ function removeEntry(rel: string, path: unknown, recursive: boolean, syscall: st
         const nested = [...entries.keys()].filter(e => e.startsWith(`${k}/`));
         if (nested.length && !recursive) throw fsError("ENOTEMPTY", syscall, path);
     }
-    const undo = change(() => {
+    const settle = change(() => {
         for (const e of [...entries.keys()]) if (e === k || entry.dir && e.startsWith(`${k}/`)) entries.delete(e);
     });
-    persist(() => Native.bdFsRemove(rel), undo);
+    persist(() => Native.bdFsRemove(rel), settle);
     notify(rel, "rename");
 }
 
@@ -606,14 +621,14 @@ function renameSync(from: unknown, to: unknown) {
     }
     const ka = key(a);
     const moved = [...entries.entries()].filter(([k]) => k === ka || k.startsWith(`${ka}/`));
-    const undo = change(() => {
+    const settle = change(() => {
         ensureDir(parentOf(b));
         for (const [k, e] of moved) {
             entries.delete(k);
             entries.set(key(b) + k.slice(ka.length), { ...e, name: k === ka ? nameOf(b) : e.name });
         }
     });
-    persist(() => Native.bdFsRename(a, b), undo);
+    persist(() => Native.bdFsRename(a, b), settle);
     notify(a, "rename");
     notify(b, "rename");
 }
@@ -627,8 +642,8 @@ function mkdirSync(path: unknown, opts?: any) {
     }
     const recursive = typeof opts === "object" && opts?.recursive;
     if (!recursive && !lookup(parentOf(rel))?.dir) throw fsError("ENOENT", "mkdir", path);
-    const undo = change(() => ensureDir(rel));
-    persist(() => Native.bdFsMkdir(rel), undo);
+    const settle = change(() => ensureDir(rel));
+    persist(() => Native.bdFsMkdir(rel), settle);
     notify(rel, "rename");
     return recursive ? pathShim.resolve(root, rel) : undefined;
 }
@@ -792,6 +807,7 @@ export async function loadFiles(folder: string, pluginHooks: PluginFileHooks) {
     root = slash(folder);
     hooks = pluginHooks;
     entries.clear();
+    unsaved.clear();
     watchers.clear();
     for (const item of await Native.readBdTree()) {
         entries.set(key(item.path), { name: nameOf(item.path), dir: item.dir, data: item.data !== undefined ? fromBase64(item.data) : undefined, mtime: item.mtime });
@@ -800,6 +816,7 @@ export async function loadFiles(folder: string, pluginHooks: PluginFileHooks) {
 
 export function clearFiles() {
     entries.clear();
+    unsaved.clear();
     watchers.clear();
 }
 
