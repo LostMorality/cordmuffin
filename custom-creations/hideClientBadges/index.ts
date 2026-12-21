@@ -249,7 +249,9 @@ async function fetchDonorList(input: RequestInfo | URL, init?: RequestInit) {
             // Blocking can also be turned on while the body is still downloading.
             if (!donorListsBlocked()) return data;
         } else if (!blockedAtStart) {
-            await readJson().catch(() => { });
+            const data = await readJson().catch(() => null);
+            // Or turned off again.
+            if (data && !donorListsBlocked()) return data;
         }
         setTimeout(() => donorListsBlocked() && emptyDonorLists(), 0);
         return {};
