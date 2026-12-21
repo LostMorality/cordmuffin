@@ -11,7 +11,7 @@ import type { PluginNative } from "@utils/types";
 import { useEffect, UserStore, useState } from "@webpack/common";
 
 import { changeStreamProfile, pluginActive } from ".";
-import { currentUserId, profile, type SecondAccountInfo, type SecondPresence, updateProfile } from "./profile";
+import { currentUserId, profile, type SecondAccountInfo, type SecondPresence, updateProfile, updateProfileFor } from "./profile";
 import type { StreamStatus } from "./stream";
 import { toast } from "./toast";
 import type { TrackingState } from "./tracking";
@@ -375,7 +375,10 @@ export function turnOn() {
 
 // Works with the plugin off too: logging in turns it on, since the second account only runs while it's on.
 export async function linkSecondAccount() {
+    const me = currentUserId();
     const problem = await setupProblem();
+    // The setup can take a while; a login asked for on one account is never linked to another.
+    if (currentUserId() !== me) return;
     if (problem) {
         toast({ text: problem === "restart" ? RESTART_TEXT : WEB_TEXT, variant: "critical" });
         return;
@@ -452,6 +455,7 @@ export const hideSecondAccount = () => Native?.hideSecondAccount().catch(logFail
 
 // Forgets the second account completely: ends any call, closes its window and clears its saved login.
 export async function signOutSecondAccount() {
+    const me = currentUserId();
     const login = loginKey();
     stopSecondAccount();
     try {
@@ -461,7 +465,9 @@ export async function signOutSecondAccount() {
         toast({ text: "Your second account was removed, but its saved login couldn't be cleared. Quit Discord fully and open it again.", variant: "critical" });
     } finally {
         // Unlinked either way, so the saved profile never lists an account the status shows as off.
-        changeStreamProfile({ hostSecond: false, account: null, partner: "", role: "off" });
+        const unlinked = { hostSecond: false, account: null, partner: "", role: "off" } as const;
+        if (currentUserId() === me) changeStreamProfile(unlinked);
+        else updateProfileFor(me, unlinked);
     }
 }
 

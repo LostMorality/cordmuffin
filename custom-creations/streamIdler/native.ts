@@ -417,11 +417,7 @@ export function closeSecondAccount(_: IpcMainInvokeEvent) {
 
 export async function signOutSecondAccount(_: IpcMainInvokeEvent, login = "") {
     closeSecondAccount(_);
-    try {
-        await session.fromPartition(partitionFor(login)).clearStorageData();
-    } catch (e) {
-        console.warn("[StreamIdler] Couldn't clear the second account's login:", e);
-    }
+    await session.fromPartition(partitionFor(login)).clearStorageData();
 }
 
 // Runs a snippet in the second account's page (only ever code from this plugin) and returns the result. The snippets

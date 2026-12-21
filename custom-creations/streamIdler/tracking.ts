@@ -89,6 +89,8 @@ export interface TrackingState {
 }
 
 let lastReportAt = 0;
+let lastReportFor = "";
+const myId = () => UserStore.getCurrentUser()?.id ?? "";
 
 export function trackingState(): TrackingState {
     void loadConsents();
@@ -98,7 +100,7 @@ export function trackingState(): TrackingState {
         if (consents?.[USAGE]) usageData = consents[USAGE].consented === true;
         if (consents?.[PERSONALIZE]) personalized = consents[PERSONALIZE].consented === true;
     } catch { }
-    return { blocked: noTrackBlocks(), blockedAtStart: blockedAtStart(), badgeOnlyAtStart: badgeOnlyAtStart(), badgeSwitch: hasBadgeSwitch(), usageData, personalized, blockers: trackingBlockers(), lastReportAt, loadedAt };
+    return { blocked: noTrackBlocks(), blockedAtStart: blockedAtStart(), badgeOnlyAtStart: badgeOnlyAtStart(), badgeSwitch: hasBadgeSwitch(), usageData, personalized, blockers: trackingBlockers(), lastReportAt: lastReportFor === myId() ? lastReportAt : 0, loadedAt };
 }
 
 // A report Discord accepted since this page loaded proves this client still sends them. NoTrack's switch, its state
@@ -215,7 +217,10 @@ function streamReportIn(body: unknown): StreamReport | null {
     }
 }
 
-function reportAccepted(report: StreamReport) {
+// An answer that comes in after switching accounts says nothing about the account in use now.
+function reportAccepted(report: StreamReport, from: string) {
+    if (from !== myId()) return;
+    lastReportFor = from;
     lastReportAt = report.at = Date.now();
     for (const listener of reportListeners) listener(lastReportAt, report);
 }
@@ -248,8 +253,9 @@ const watchSlots: WatchSlot[] = [
         wrap: (prev, run) => function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
             const report = live(run) && scienceRequests.has(this) ? streamReportIn(body) : null;
             if (report) {
+                const from = myId();
                 this.addEventListener("load", () => {
-                    if (this.status >= 200 && this.status < 300) reportAccepted(report);
+                    if (this.status >= 200 && this.status < 300) reportAccepted(report, from);
                 });
             }
             return prev.call(this, body);
@@ -265,8 +271,9 @@ const watchSlots: WatchSlot[] = [
             const url = typeof input === "string" || input instanceof URL ? String(input) : input?.url;
             const report = scienceUrl.test(String(url)) ? streamReportIn(init?.body) : null;
             if (report) {
+                const from = myId();
                 Promise.resolve(result).then(res => {
-                    if (res.ok) reportAccepted(report);
+                    if (res.ok) reportAccepted(report, from);
                 }, () => { });
             }
             return result;

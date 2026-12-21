@@ -112,18 +112,25 @@ function setJob(next: StreamJob | null) {
     emit();
 }
 
+const LOAD_RETRY_MS = 30_000;
+
 // Read once per page, so a plugin restart keeps the job in memory as it is.
 export function loadJob(): Promise<StreamJob | null> {
     if (loaded) return Promise.resolve(job);
     loading ??= (async () => {
-        try {
-            const saved = await DataStore.get(KEY);
-            if (isJob(saved) && saved.remaining > 0) {
-                job = { ...saved, sent: saved.sent.filter(r => r && typeof r.claimed === "number") };
-                lastStartedAt = Math.max(lastStartedAt, saved.startedAt);
+        // A job that couldn't be read may still be there, so no new one can start over it until the read works.
+        for (; ;) {
+            try {
+                const saved = await DataStore.get(KEY);
+                if (isJob(saved) && saved.remaining > 0) {
+                    job = { ...saved, sent: saved.sent.filter(r => r && typeof r.claimed === "number") };
+                    lastStartedAt = Math.max(lastStartedAt, saved.startedAt);
+                }
+                break;
+            } catch (e) {
+                logger.error("Couldn't load the job, trying again shortly", e);
+                await new Promise(r => setTimeout(r, LOAD_RETRY_MS));
             }
-        } catch (e) {
-            logger.error("Couldn't load the job", e);
         }
         loaded = true;
         emit();

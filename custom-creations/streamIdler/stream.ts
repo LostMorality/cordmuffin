@@ -168,6 +168,11 @@ let liveSince = 0;
 // The farm's last stream, so it isn't taken for the user's own after a short gap in Discord's list of streams.
 let lastStartedKey = "";
 let lostStreamAt = 0;
+// A Go Live the user starts themselves gets the same key as the farm's last one in that call, but is never the farm's.
+let farmStarting = 0;
+const onAnyStart = () => {
+    if (!farmStarting && !startedKey) lastStartedKey = "";
+};
 // Whether the last Go Live the farm started showed its own window, and when a stream it started last ended.
 let startedOwnWindow = true;
 let ownEndedAt = 0;
@@ -717,7 +722,8 @@ async function goLive(now: number, where: Target) {
     if (!prof().savedGoLive && !isFarmGoLive(before)) setProf({ savedGoLive: before });
     const me = UserStore.getCurrentUser().id;
     const key = where.guildId ? `guild:${where.guildId}:${where.id}:${me}` : `call:${where.id}:${me}`;
-    const [ok, why] = await startStreamWithSource(source, { ...FARM_GO_LIVE, previewDisabled: true });
+    farmStarting++;
+    const [ok, why] = await startStreamWithSource(source, { ...FARM_GO_LIVE, previewDisabled: true }).finally(() => void farmStarting--);
     if (myRun !== run) {
         // The farm stopped while Go Live was starting, so its teardown couldn't end this stream yet, and starting it
         // set the farm's quality after the user's was already put back. The stream key is the same for every stream in
@@ -726,7 +732,11 @@ async function goLive(now: number, where: Target) {
             stopStream(key, false);
             ownEndedAt = Date.now();
         }
-        if (!isFarmGoLive(before)) applyGoLive(before);
+        // A newer start is on the farm's quality now, so the user's own is kept for when that one stops.
+        if (!isFarmGoLive(before)) {
+            if (myStart === starts) applyGoLive(before);
+            else if (!prof().savedGoLive) setProf({ savedGoLive: before });
+        }
         return;
     }
     if (restUntil(Date.now())) {
@@ -1476,6 +1486,7 @@ export function startStreamFarm() {
     for (const e of INPUT_EVENTS) window.addEventListener(e, onInput, { capture: true, passive: true });
     FluxDispatcher.subscribe("VOICE_CHANNEL_SELECT", onVoiceSelect);
     FluxDispatcher.subscribe("LOGOUT", onLogout);
+    FluxDispatcher.subscribe("STREAM_START", onAnyStart);
     FluxDispatcher.subscribe("CONNECTION_CLOSED", onGatewayClosed);
     FluxDispatcher.subscribe("CONNECTION_OPEN", onGatewayOpen);
     FluxDispatcher.subscribe("CONNECTION_RESUMED", onGatewayOpen);
@@ -1498,6 +1509,7 @@ export function stopStreamFarm() {
         for (const e of INPUT_EVENTS) window.removeEventListener(e, onInput, { capture: true });
         FluxDispatcher.unsubscribe("VOICE_CHANNEL_SELECT", onVoiceSelect);
         FluxDispatcher.unsubscribe("LOGOUT", onLogout);
+    FluxDispatcher.unsubscribe("STREAM_START", onAnyStart);
         FluxDispatcher.unsubscribe("CONNECTION_CLOSED", onGatewayClosed);
         FluxDispatcher.unsubscribe("CONNECTION_OPEN", onGatewayOpen);
         FluxDispatcher.unsubscribe("CONNECTION_RESUMED", onGatewayOpen);

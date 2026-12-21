@@ -60,6 +60,8 @@ export function loadReport(): Promise<void> {
     return loading ??= (async () => {
         try {
             const stored: any = await DataStore.get(KEY);
+            // A report saved or dropped while this was read is newer than what was stored.
+            if (loaded) return;
             if (stored && typeof stored === "object" && stored.props && typeof stored.at === "number" && typeof stored.userId === "string"
                 && usable(stored.props))
                 saved = { props: stored.props, at: stored.at, userId: stored.userId };
@@ -83,6 +85,7 @@ export function saveReport(props: Props, userId: string) {
 
 export function forgetReport() {
     saved = null;
+    loaded = true;
     DataStore.del(KEY).catch(e => logger.error("Couldn't clear the saved stream report", e));
 }
 

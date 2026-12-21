@@ -58,9 +58,12 @@ function syncJob() {
     }
 }
 
+let starts = 0;
+
 export function startAddTime() {
     if (running) return;
     running = true;
+    const start = ++starts;
     setPluginRunning(true);
     configureRaiser({ whyNot: whyNotEarning, onRaised, claimSeconds, jobId, onStreamerReport: noteStreamerReport, onResult });
     startFriends();
@@ -69,7 +72,7 @@ export function startAddTime() {
     offJob = onJob(syncJob);
     startScheduler(isEnabled);
     void Promise.all([loadJob(), ledgerReady]).then(([job]) => {
-        if (!running) return;
+        if (!running || start !== starts) return;
         if (job) reconcileJob(ledgerRows());
         job = currentJob();
         syncJob();

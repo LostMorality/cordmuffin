@@ -75,21 +75,22 @@ export function loadLedger(): Promise<void> {
     // One shared read, so a second caller can't put an older copy over rows added since the first one finished.
     return loading ??= (async () => {
         let saved: LedgerRow[] = [];
-        try {
-            const stored = await DataStore.get<unknown[]>(KEY);
-            // A row still pending was cut off by a restart before Discord answered, so it never counted as done.
-            if (Array.isArray(stored))
-                saved = stored.filter(isRow).map(r => ({
-                    ...r,
-                    job: typeof r.job === "number" ? r.job : 0,
-                    status: r.status === "pending" ? "failed" as const : r.status
-                }));
-        } catch (e) {
-            // Without the log an hour that already has a send would look open, so nothing is sent until it reads.
-            logger.error("Couldn't load the send log, trying again shortly", e);
-            loading = null;
-            setTimeout(() => void loadLedger(), LOAD_RETRY_MS);
-            return;
+        // Without the log an hour that already has a send would look open, so nothing is sent until it reads.
+        for (; ;) {
+            try {
+                const stored = await DataStore.get<unknown[]>(KEY);
+                // A row still pending was cut off by a restart before Discord answered, so it never counted as done.
+                if (Array.isArray(stored))
+                    saved = stored.filter(isRow).map(r => ({
+                        ...r,
+                        job: typeof r.job === "number" ? r.job : 0,
+                        status: r.status === "pending" ? "failed" as const : r.status
+                    }));
+                break;
+            } catch (e) {
+                logger.error("Couldn't load the send log, trying again shortly", e);
+                await new Promise(r => setTimeout(r, LOAD_RETRY_MS));
+            }
         }
         rows = [...saved.filter(s => !rows.some(r => r.id === s.id)), ...rows].slice(-MAX_ROWS);
         try {
