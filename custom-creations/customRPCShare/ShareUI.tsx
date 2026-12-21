@@ -15,10 +15,10 @@ import { useAwaiter } from "@utils/react";
 import { chooseFile, saveFile } from "@utils/web";
 import type { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { findByCodeLazy } from "@webpack";
-import { Modal, openModal, Select, showToast as equicordShowToast, TextArea, useMemo, useState } from "@webpack/common";
+import { Modal, openModal, Select, showToast as equicordShowToast, TextArea, useMemo, useRef, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { buildExport, conflictsWith, Dropped, fileNameFor, fileTooBig, ImportCheck, loadPresets, parseImport, savePresets, TOO_BIG, toCode, toFileText } from "./share";
+import { buildExport, conflictsWith, Dropped, exportProblem, fileNameFor, fileTooBig, ImportCheck, loadPresets, parseImport, savePresets, TOO_BIG, toCode, toFileText } from "./share";
 
 // Discord's toast function, found directly. Equicord's own lookup broke once in November 2026, and when it fails it
 // logs instead of throwing, so it can only be the fallback: a failed direct lookup throws here and falls through to it.
@@ -82,7 +82,11 @@ function open(render: (props: RenderModalProps) => ReactNode) {
 function DroppedList({ items }: { items: Dropped[]; }) {
     const groups = useMemo(() => {
         const map = new Map<string, Dropped[]>();
-        for (const d of items) map.set(d.preset, [...map.get(d.preset) ?? [], d]);
+        for (const d of items) {
+            const rows = map.get(d.preset);
+            if (rows) rows.push(d);
+            else map.set(d.preset, [d]);
+        }
         return [...map.entries()];
     }, [items]);
     if (!items.length) return null;
@@ -108,6 +112,8 @@ function ExportModal({ modalProps }: { modalProps: RenderModalProps; }) {
     const { data, dropped, skipped } = useMemo(() => buildExport(picked), [picked]);
     const code = useMemo(() => toCode(data), [data]);
     const empty = !data.presets.length;
+    const codeProblem = useMemo(() => exportProblem(data, code), [data, code]);
+    const fileProblem = useMemo(() => exportProblem(data, toFileText(data)), [data]);
 
     async function copyCode() {
         try {
@@ -137,8 +143,8 @@ function ExportModal({ modalProps }: { modalProps: RenderModalProps; }) {
             subtitle="Share them as a code to paste or a .json file. Only what you typed into the presets is shared."
             actions={[
                 { text: "Close", variant: "secondary", onClick: modalProps.onClose },
-                { text: "Save File", variant: "secondary", onClick: saveJson, disabled: empty },
-                { text: "Copy Code", variant: "primary", onClick: copyCode, disabled: empty },
+                { text: "Save File", variant: "secondary", onClick: saveJson, disabled: empty || !!fileProblem },
+                { text: "Copy Code", variant: "primary", onClick: copyCode, disabled: empty || !!codeProblem },
             ]}
         >
             {pending
@@ -166,7 +172,12 @@ function ExportModal({ modalProps }: { modalProps: RenderModalProps; }) {
                                 checkText="that CustomRPC wouldn't accept:"
                             />
                             {skipped.map(s => <Notice.Warning key={s} className={cl("notice")}>Not exported: {s}</Notice.Warning>)}
-                            {!empty && (
+                            {codeProblem && (
+                                <Notice.Warning className={cl("notice")}>
+                                    {codeProblem} {fileProblem ? "Pick one preset at a time above." : "Save it as a file instead, or pick one preset at a time above."}
+                                </Notice.Warning>
+                            )}
+                            {!empty && !codeProblem && (
                                 <>
                                     <Heading tag="h5" className={cl("label")}>
                                         Code for {plural(data.presets.length, "preset")}
@@ -188,6 +199,8 @@ function ImportModal({ modalProps, onImported }: { modalProps: RenderModalProps;
     const [check, setCheck] = useState<ImportCheck | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // Counts what was put in last, so a slow file read can't replace something newer.
+    const latest = useRef(0);
 
     function run(value: string) {
         if (!value.trim()) {
@@ -212,30 +225,36 @@ function ImportModal({ modalProps, onImported }: { modalProps: RenderModalProps;
     }
 
     async function pickFile() {
+        let mine = latest.current;
+        const stale = () => mine !== latest.current;
         try {
             let content: string | null = null;
             if (IS_DISCORD_DESKTOP) {
                 const [file] = await DiscordNative.fileManager.openFiles({
                     filters: [{ name: "CustomRPC presets", extensions: ["json"] }, { name: "all", extensions: ["*"] }]
                 });
+                if (stale()) return;
                 if (file) {
+                    mine = ++latest.current;
                     if (fileTooBig(file.data.byteLength)) return fail(TOO_BIG);
                     content = new TextDecoder().decode(file.data);
                 }
             } else {
                 const file = await chooseFile("application/json");
+                if (stale()) return;
                 if (file) {
+                    mine = ++latest.current;
                     if (fileTooBig(file.size)) return fail(TOO_BIG);
                     content = await file.text();
                 }
             }
-            if (content === null) return;
+            if (content === null || stale()) return;
             const cut = content.length > 20000;
             setText(cut ? content.slice(0, 20000) + "\n..." : content);
             setFileText(cut ? content : null);
             run(content);
         } catch (e) {
-            fail(`Couldn't read that file: ${errorText(e)}`);
+            if (!stale()) fail(`Couldn't read that file: ${errorText(e)}`);
         }
     }
 
@@ -282,7 +301,7 @@ function ImportModal({ modalProps, onImported }: { modalProps: RenderModalProps;
             <div className={cl("import-row")}>
                 <CodeBox
                     value={text}
-                    onChange={v => { setText(v); setFileText(null); run(v); }}
+                    onChange={v => { latest.current++; setText(v); setFileText(null); run(v); }}
                     readOnly={fileText !== null}
                     placeholder="RPC1...."
                 />
@@ -291,7 +310,7 @@ function ImportModal({ modalProps, onImported }: { modalProps: RenderModalProps;
             {fileText !== null && (
                 <div className={cl("file-note")}>
                     <Paragraph className={cl("hint")}>Showing the start of a big file.</Paragraph>
-                    <Button size="small" variant="secondary" onClick={() => { setText(""); setFileText(null); run(""); }}>Clear</Button>
+                    <Button size="small" variant="secondary" onClick={() => { latest.current++; setText(""); setFileText(null); run(""); }}>Clear</Button>
                 </div>
             )}
             {error && <Notice.Danger className={cl("notice")}>{error}</Notice.Danger>}

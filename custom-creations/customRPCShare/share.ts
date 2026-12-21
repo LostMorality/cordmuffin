@@ -230,7 +230,16 @@ function fromBase64(code: string) {
 }
 
 export const toCode = (data: SharedFile) => CODE_PREFIX + toBase64(JSON.stringify(data));
-export const toFileText = (data: SharedFile) => JSON.stringify(data, null, 4);
+export function toFileText(data: SharedFile) {
+    const pretty = JSON.stringify(data, null, 4);
+    return pretty.length > MAX_TEXT ? JSON.stringify(data) : pretty;
+}
+
+/** Says why an export couldn't be imported again, or null when it's fine. */
+export function exportProblem(data: SharedFile, text: string) {
+    if (data.presets.length > MAX_PRESETS) return `That's ${data.presets.length} presets, and at most ${MAX_PRESETS} can be imported at once.`;
+    return text.length > MAX_TEXT ? "That's too much to import at once." : null;
+}
 
 export function fileNameFor(data: SharedFile) {
     const base = data.presets.length === 1
