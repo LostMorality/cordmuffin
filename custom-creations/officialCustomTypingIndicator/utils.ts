@@ -127,6 +127,7 @@ function mobileSuperProperties() {
 
 const TAG = Symbol("vc-cti-mobile");
 type TaggedXHR = XMLHttpRequest & { [TAG]?: boolean; };
+type SendBody = Parameters<XMLHttpRequest["send"]>[0];
 
 let mobileHeader: string | null = null;
 let saving: Promise<unknown> | null = null;
@@ -140,8 +141,17 @@ async function patchAsMobile(body: object) {
         this[TAG] = mobileHeader != null && method.toUpperCase() === "PATCH" && /\/users\/@me(\?|$)/.test(String(url));
         return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
     };
+    // Other account changes use the same address, so the header waits for the body, which says whether this is our save.
     const ourSetHeader = function (this: TaggedXHR, name: string, value: string) {
-        return setRequestHeader.call(this, name, this[TAG] && mobileHeader && name.toLowerCase() === "x-super-properties" ? mobileHeader : value);
+        const mobile = mobileHeader;
+        if (!this[TAG] || !mobile || name.toLowerCase() !== "x-super-properties") return setRequestHeader.call(this, name, value);
+        this[TAG] = false;
+        const { send } = this;
+        this.send = function (this: XMLHttpRequest, payload?: SendBody) {
+            this.send = send;
+            setRequestHeader.call(this, name, typeof payload === "string" && payload.includes('"typing_indicator_style"') ? mobile : value);
+            return send.call(this, payload);
+        };
     };
     mobileHeader = mobileSuperProperties();
     proto.open = ourOpen;
@@ -228,7 +238,14 @@ export function emojisAllowed(style: TypingStyle, channel: Channel, userId: stri
             return (perms & PermissionsBits.USE_EXTERNAL_EMOJIS) !== 0n;
         }
         const everyone = GuildRoleStore.getRole(guildId, guildId);
-        return !everyone || (BigInt(everyone.permissions as any) & PermissionsBits.USE_EXTERNAL_EMOJIS) !== 0n;
+        let allowed = !everyone || (BigInt(everyone.permissions as any) & PermissionsBits.USE_EXTERNAL_EMOJIS) !== 0n;
+        for (const id of [guildId, userId]) {
+            const overwrite = channel.permissionOverwrites?.[id];
+            if (!overwrite) continue;
+            if ((BigInt(overwrite.deny as any) & PermissionsBits.USE_EXTERNAL_EMOJIS) !== 0n) allowed = false;
+            if ((BigInt(overwrite.allow as any) & PermissionsBits.USE_EXTERNAL_EMOJIS) !== 0n) allowed = true;
+        }
+        return allowed;
     } catch {
         return true;
     }
