@@ -735,7 +735,11 @@ async function goLive(now: number, where: Target) {
         // A newer start is on the farm's quality now, so the user's own is kept for when that one stops.
         if (!isFarmGoLive(before)) {
             if (myStart === starts) applyGoLive(before);
-            else if (!prof().savedGoLive) setProf({ savedGoLive: before });
+            else if (!prof().savedGoLive) {
+                // The newer one may be over already, and then nothing is left to put it back later.
+                if (farmStarting || startedKey) setProf({ savedGoLive: before });
+                else applyGoLive(before);
+            }
         }
         return;
     }
