@@ -257,11 +257,14 @@ function buildSourceGroups(): SourceGroup[] {
     return groups;
 }
 
+let pendingSounds: Promise<unknown> | null = null;
+
 async function ensureSoundsLoaded() {
     if (SoundboardStore.hasFetchedAllSounds() && SoundboardStore.hasFetchedDefaultSounds()) return;
     try {
+        const loading = pendingSounds ??= Promise.resolve(fetchAllSounds({ disableAnalytics: true })).finally(() => pendingSounds = null);
         await Promise.race([
-            fetchAllSounds({ disableAnalytics: true }),
+            loading,
             new Promise(r => setTimeout(r, 15_000))
         ]);
     } catch (e) {
@@ -964,7 +967,7 @@ function PickerStep({ groups, selection, setSelection, focusId }: {
     const playingId = usePreviewId();
     const saving = useSaveBusy();
 
-    const group = groups.find(g => g.id === focused) ?? null;
+    const group = groups.find(g => g.id === focused) ?? groups.find(g => g.id === focusId) ?? groups[0] ?? null;
     const q = query.trim().toLowerCase();
 
     const shown = useMemo(() => {
@@ -1012,7 +1015,7 @@ function PickerStep({ groups, selection, setSelection, focusId }: {
                     return (
                         <button
                             key={g.id}
-                            className={classes(cl("rail-row"), g.id === focused && !q && cl("rail-row-active"))}
+                            className={classes(cl("rail-row"), g.id === group?.id && !q && cl("rail-row-active"))}
                             onClick={() => {
                                 setFocused(g.id);
                                 setQuery("");
@@ -1366,6 +1369,11 @@ function ClonerModal({ modalProps, init }: { modalProps: RenderModalProps; init:
 
     const stepChangedAt = useRef(0);
     useEffect(() => stopPreview, []);
+    useEffect(() => {
+        let open = true;
+        pendingSounds?.then(() => open && setGroups(buildSourceGroups()), () => { });
+        return () => void (open = false);
+    }, []);
     useEffect(() => {
         if (step !== "pick") stopPreview();
     }, [step]);
