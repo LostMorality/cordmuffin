@@ -28,6 +28,7 @@ export interface ProfileImages {
 // Keyed by user and server, because a server profile can have its own theme colour.
 const bannerColors = new Map<string, string>();
 const colorListeners = new Set<() => void>();
+let colorChanges = 0;
 const MAX_COLORS = 200;
 
 const guildOf = (guildId: string | null | undefined, displayProfile?: any): string | null => guildId ?? displayProfile?.guildId ?? null;
@@ -39,12 +40,15 @@ export function setBannerColor(userId: string, guildId: string | null | undefine
     bannerColors.delete(key);
     bannerColors.set(key, hex);
     if (bannerColors.size > MAX_COLORS) bannerColors.delete(bannerColors.keys().next().value!);
+    colorChanges++;
     colorListeners.forEach(fn => fn());
 }
 
 export function clearBannerColors() {
     bannerColors.clear();
 }
+
+export const bannerColorChanges = () => colorChanges;
 
 export function subscribeBannerColors(fn: () => void) {
     colorListeners.add(fn);

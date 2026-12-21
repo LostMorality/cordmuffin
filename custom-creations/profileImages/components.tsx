@@ -11,7 +11,7 @@ import { findCssClassesLazy } from "@webpack";
 import { ContextMenuApi, GuildMemberStore, GuildStore, Menu, ReactDOM, Tooltip, useEffect, useLayoutEffect, useRef, UserProfileStore, useState, useStateFromStores } from "@webpack/common";
 import type { MouseEvent, ReactNode } from "react";
 
-import { collectGuildImages, collectImages, openGallery, type ProfileImage, type ProfileImages, setBannerColor, subscribeBannerColors } from "./images";
+import { bannerColorChanges, collectGuildImages, collectImages, openGallery, type ProfileImage, type ProfileImages, setBannerColor, subscribeBannerColors } from "./images";
 import { notify } from "./notify";
 import { settings } from "./settings";
 
@@ -86,8 +86,14 @@ function useImages({ user, guildId, displayProfile }: Target): ProfileImages {
     useStateFromStores([UserProfileStore], () => [UserProfileStore.getUserProfile(user.id)?.banner, gid && UserProfileStore.getGuildMemberProfile(user.id, gid)?.banner].join());
     useStateFromStores([GuildMemberStore], () => gid ? GuildMemberStore.getMember(gid, user.id)?.avatar ?? "" : "");
     settings.use(["prefer", "format", "animatedFormat", "imgSize"]);
-    const [, bump] = useState(0);
-    useEffect(() => subscribeBannerColors(() => bump(n => n + 1)), []);
+    const [drawn, redraw] = useState(bannerColorChanges);
+    useEffect(() => {
+        const update = () => redraw(bannerColorChanges());
+        const unsubscribe = subscribeBannerColors(update);
+        // The banner may have painted between our render and this effect.
+        if (drawn !== bannerColorChanges()) update();
+        return unsubscribe;
+    }, []);
     return collectImages(user, guildId, displayProfile);
 }
 
