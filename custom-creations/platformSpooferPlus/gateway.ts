@@ -80,12 +80,14 @@ function reconnectNow(): boolean {
 /**
  * Reconnect, but never more than once every few seconds. Rapid changes are
  * folded into one reconnect that uses whatever is picked last.
+ * `mayDrop` is asked right before the connection drops, since things can change while this waits.
  */
-export function scheduleReconnect(onDone?: (ok: boolean) => void) {
+export function scheduleReconnect(mayDrop: () => boolean, onDone?: (ok: boolean) => void) {
     if (pending) clearTimeout(pending);
     const wait = Math.max(300, MIN_GAP_MS - (Date.now() - lastReconnect));
     pending = setTimeout(() => {
         pending = null;
+        if (!mayDrop()) return;
         const ok = reconnectNow();
         onDone?.(ok);
     }, wait);

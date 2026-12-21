@@ -138,7 +138,7 @@ let refused = false;
 const refusedListeners = new Set<() => void>();
 const sentListeners = new Set<() => void>();
 
-function setLastSent(value: PlatformId) {
+function setLastSent(value: PlatformId | null) {
     if (lastSent === value) return;
     lastSent = value;
     sentListeners.forEach(fn => fn());
@@ -191,6 +191,9 @@ export function needsReconnect() {
 
 export function applyPlatform() {
     setRefused(false);
+    // Every way of picking ends up here, so the quick button always goes back to the platform picked last.
+    const id = currentPlatform();
+    if (id !== "off" && !isNoopSpoof(id) && settings.store.lastSpoof !== id) settings.store.lastSpoof = id;
     if (!isActive() && !isSpoofedNow()) return;
     // A retry of a refused pick still differs from the real platform that was sent instead, so it reconnects;
     // picking off or a no-op Desktop after a refusal changes nothing and doesn't.
@@ -221,8 +224,15 @@ export function pickPlatform(id: PlatformId) {
     else applyPlatform();
 }
 
-function reconnectNow() {
-    scheduleReconnect(ok => {
+// The wait before a reconnect is long enough to join a call, so only the call that was agreed to may be dropped.
+function reconnectNow(agreedCall?: string) {
+    const mayDrop = () => {
+        const call = SelectedChannelStore.getVoiceChannelId();
+        if (call == null || call === agreedCall) return true;
+        reconnect();
+        return false;
+    };
+    scheduleReconnect(mayDrop, ok => {
         if (ok) verifyUntil = Date.now() + 30_000;
         else showToast({ text: "Couldn't reconnect to Discord. Your platform changes the next time Discord connects.", variant: "critical" });
     });
@@ -249,7 +259,7 @@ export function reconnect() {
         confirmVariant: "critical-primary",
         onConfirm: () => {
             done();
-            reconnectNow();
+            reconnectNow(SelectedChannelStore.getVoiceChannelId() ?? undefined);
         },
         onCancel: done,
         onCloseCallback: done
@@ -395,6 +405,8 @@ const plugin = definePlugin({
         },
         LOGOUT() {
             lastIdentifySpoofed = false;
+            verifyUntil = 0;
+            setLastSent(null);
             setRefused(false);
         }
     },
@@ -415,8 +427,10 @@ const plugin = definePlugin({
 
     spoofHeader(base64: string | null) {
         if (base64 == null || !settings.store.spoofRequests || !settings.store.requestsConfirmed || refused || !isPluginEnabled(PLUGIN_NAME)) return base64;
-        // Before the first identify, match what that identify will send (logged in only, so sign-in itself stays real).
-        const id = lastSent ?? (AuthenticationStore.getId() ? currentPlatform() : "off");
+        // Signing in always uses the real platform.
+        if (!AuthenticationStore.getId()) return base64;
+        // Before the first identify, match what that identify will send.
+        const id = lastSent ?? currentPlatform();
         if (id === "off") return base64;
         try {
             const props = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0))));

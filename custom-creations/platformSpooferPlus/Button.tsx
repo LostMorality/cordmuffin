@@ -63,7 +63,6 @@ function PickerMenu() {
                     label={platformLabel(item)}
                     checked={id === item}
                     action={() => {
-                        if (item !== "off" && !isNoopSpoof(item)) settings.store.lastSpoof = item;
                         pickPlatform(item);
                         ContextMenuApi.closeContextMenu();
                     }}
