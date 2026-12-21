@@ -627,7 +627,19 @@ async function buildIn(mode: Exclude<BuildMode, { kind: "none"; }>): Promise<Bui
     }, false);
     if (code !== 0) return { ok: false, log };
 
-    await copyTree(join(mode.root, "dist", "desktop"), join(mode.work, "dist"));
+    // Discord loads this copy, so a copy that fails halfway puts the last working build back.
+    const live = join(mode.work, "dist");
+    const backup = join(workDir(mode), "dist-backup");
+    await removeTree(backup);
+    if (existsSync(live)) await copyTree(live, backup);
+    try {
+        await copyTree(join(mode.root, "dist", "desktop"), live);
+    } catch (e) {
+        if (existsSync(backup)) await copyTree(backup, live);
+        await removeTree(backup);
+        throw e;
+    }
+    await removeTree(backup);
     return { ok: true, log };
 }
 

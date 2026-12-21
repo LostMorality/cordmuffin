@@ -363,8 +363,8 @@ export const processShim = {
 export interface PluginFileHooks {
     files(): string[];
     read(file: string): string | undefined;
-    write(file: string, code: string): void;
-    remove(file: string): void;
+    write(file: string, code: string): Promise<unknown>;
+    remove(file: string): Promise<unknown>;
 }
 
 interface Entry {
@@ -380,6 +380,8 @@ const watchers = new Set<{ dir: string; cb: (event: string, file: string) => voi
 let root = "";
 let hooks: PluginFileHooks;
 let queue: Promise<unknown> = Promise.resolve();
+// Collects the disk writes the current call starts, for the callers that wait for them.
+let tracked: Promise<unknown>[] | null = null;
 
 const slash = (p: string) => p.replace(/\\/g, "/");
 const key = (rel: string) => rel.toLowerCase();
@@ -465,8 +467,34 @@ function inside(path: unknown, syscall: string) {
     return rel;
 }
 
-function persist(job: () => Promise<unknown>) {
-    queue = queue.then(job).catch(e => logger.error("Couldn't save a BetterDiscord plugin file", e));
+function persist(job: () => Promise<unknown>, undo: () => void) {
+    const saved = queue.then(job);
+    queue = saved.catch(e => {
+        logger.error("Couldn't save a BetterDiscord plugin file", e);
+        undo();
+    });
+    tracked?.push(saved);
+}
+
+function persistPlugin(saved: Promise<unknown>) {
+    saved.catch(e => logger.error("Couldn't change a BetterDiscord plugin", e));
+    tracked?.push(saved);
+}
+
+// Runs a change to the in-memory files and returns what takes it back, leaving alone whatever was changed since.
+function change(edit: () => void) {
+    const before = new Map(entries);
+    edit();
+    const after = new Map(entries);
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(k => before.get(k) !== after.get(k));
+    return () => {
+        for (const k of changed.reverse()) {
+            if (entries.get(k) !== after.get(k)) continue;
+            const old = before.get(k);
+            if (old) entries.set(k, old);
+            else if (![...entries.keys()].some(e => e.startsWith(`${k}/`))) entries.delete(k);
+        }
+    };
 }
 
 function notify(rel: string, event: "change" | "rename") {
@@ -526,13 +554,15 @@ function stats(entry: Entry) {
 function writeFileSync(path: unknown, data: any, opts?: any) {
     const rel = inside(path, "open");
     if (rel === "") throw fsError("EISDIR", "open", path);
-    if (isPluginFile(rel)) return hooks.write(pluginName(rel), decode(toBytes(data)));
+    if (isPluginFile(rel)) return persistPlugin(hooks.write(pluginName(rel), decode(toBytes(data))));
     if (lookup(rel)?.dir) throw fsError("EISDIR", "open", path);
     const bytes = typeof data === "string" ? encode(data, encodingOf(opts)) : toBytes(data).slice();
-    ensureDir(parentOf(rel));
     const existed = entries.has(key(rel));
-    entries.set(key(rel), { name: nameOf(rel), dir: false, data: bytes, mtime: Date.now() });
-    persist(() => Native.bdFsWrite(rel, toBase64(bytes)));
+    const undo = change(() => {
+        ensureDir(parentOf(rel));
+        entries.set(key(rel), { name: nameOf(rel), dir: false, data: bytes, mtime: Date.now() });
+    });
+    persist(() => Native.bdFsWrite(rel, toBase64(bytes)), undo);
     notify(rel, existed ? "change" : "rename");
 }
 
@@ -549,15 +579,16 @@ function removeEntry(rel: string, path: unknown, recursive: boolean, syscall: st
     const entry = lookup(rel);
     if (!entry) throw fsError("ENOENT", syscall, path);
     if (rel === "") throw fsError("EACCES", syscall, path);
-    if (isPluginFile(rel)) return hooks.remove(pluginName(rel));
+    if (isPluginFile(rel)) return persistPlugin(hooks.remove(pluginName(rel)));
     const k = key(rel);
     if (entry.dir) {
         const nested = [...entries.keys()].filter(e => e.startsWith(`${k}/`));
         if (nested.length && !recursive) throw fsError("ENOTEMPTY", syscall, path);
-        nested.forEach(e => entries.delete(e));
     }
-    entries.delete(k);
-    persist(() => Native.bdFsRemove(rel));
+    const undo = change(() => {
+        for (const e of [...entries.keys()]) if (e === k || entry.dir && e.startsWith(`${k}/`)) entries.delete(e);
+    });
+    persist(() => Native.bdFsRemove(rel), undo);
     notify(rel, "rename");
 }
 
@@ -568,18 +599,21 @@ function renameSync(from: unknown, to: unknown) {
     if (!entry) throw fsError("ENOENT", "rename", from);
     if (isPluginFile(a) || isPluginFile(b)) {
         if (!isPluginFile(a) || !isPluginFile(b)) throw fsError("EACCES", "rename", from);
-        hooks.write(pluginName(b), decode(entry.data!));
-        if (key(a) !== key(b)) hooks.remove(pluginName(a));
+        const written = hooks.write(pluginName(b), decode(entry.data!));
+        // The old file only goes once the new one is safely on disk.
+        persistPlugin(key(a) === key(b) ? written : written.then(() => hooks.remove(pluginName(a))));
         return;
     }
     const ka = key(a);
     const moved = [...entries.entries()].filter(([k]) => k === ka || k.startsWith(`${ka}/`));
-    ensureDir(parentOf(b));
-    for (const [k, e] of moved) {
-        entries.delete(k);
-        entries.set(key(b) + k.slice(ka.length), { ...e, name: k === ka ? nameOf(b) : e.name });
-    }
-    persist(() => Native.bdFsRename(a, b));
+    const undo = change(() => {
+        ensureDir(parentOf(b));
+        for (const [k, e] of moved) {
+            entries.delete(k);
+            entries.set(key(b) + k.slice(ka.length), { ...e, name: k === ka ? nameOf(b) : e.name });
+        }
+    });
+    persist(() => Native.bdFsRename(a, b), undo);
     notify(a, "rename");
     notify(b, "rename");
 }
@@ -593,8 +627,8 @@ function mkdirSync(path: unknown, opts?: any) {
     }
     const recursive = typeof opts === "object" && opts?.recursive;
     if (!recursive && !lookup(parentOf(rel))?.dir) throw fsError("ENOENT", "mkdir", path);
-    ensureDir(rel);
-    persist(() => Native.bdFsMkdir(rel));
+    const undo = change(() => ensureDir(rel));
+    persist(() => Native.bdFsMkdir(rel), undo);
     notify(rel, "rename");
     return recursive ? pathShim.resolve(root, rel) : undefined;
 }
@@ -662,16 +696,11 @@ function createWriteStream(path: unknown) {
     };
     stream.end = (chunk?: any, ...rest: any[]) => {
         if (chunk !== undefined && typeof chunk !== "function") chunks.push(toBytes(chunk));
-        try {
-            writeFileSync(path, Buffer.concat(chunks));
+        settled(() => writeFileSync(path, Buffer.concat(chunks))).then(() => setTimeout(() => {
             [chunk, ...rest].find(r => typeof r === "function")?.();
-            setTimeout(() => {
-                stream.emit("finish");
-                stream.emit("close");
-            }, 0);
-        } catch (e) {
-            setTimeout(() => stream.emit("error", e), 0);
-        }
+            stream.emit("finish");
+            stream.emit("close");
+        }, 0), e => setTimeout(() => stream.emit("error", e), 0));
         return stream;
     };
     stream.close = stream.end;
@@ -693,23 +722,31 @@ const sync = {
     rmdirSync: (p: unknown, opts?: any) => removeEntry(inside(p, "rmdir"), p, !!opts?.recursive, "rmdir"),
 };
 
+// Runs a synchronous call and waits until everything it writes is on disk.
+async function settled<T>(run: () => T): Promise<T> {
+    const jobs: Promise<unknown>[] = tracked = [];
+    let result: T;
+    try {
+        result = run();
+    } finally {
+        tracked = null;
+    }
+    await Promise.all(jobs);
+    return result;
+}
+
 // Node-style callbacks: the last function argument gets (err, result).
 function callbackStyle<T extends (...args: any[]) => any>(fn: T) {
     return (...args: any[]) => {
         const cb = typeof args[args.length - 1] === "function" ? args.pop() : undefined;
-        let result: any;
-        try {
-            result = fn(...args);
-        } catch (e) {
-            if (cb) setTimeout(() => cb(e), 0);
-            return;
-        }
-        if (cb) setTimeout(() => cb(null, result), 0);
+        settled(() => fn(...args)).then(
+            result => cb && setTimeout(() => cb(null, result), 0),
+            e => cb && setTimeout(() => cb(e), 0));
     };
 }
 
 function promiseStyle<T extends (...args: any[]) => any>(fn: T) {
-    return async (...args: Parameters<T>) => fn(...args) as ReturnType<T>;
+    return (...args: Parameters<T>): Promise<ReturnType<T>> => settled(() => fn(...args));
 }
 
 export const fsShim: Record<string, any> = {

@@ -45,6 +45,8 @@ const plugins = new Map<string, BdPlugin>();
 const listeners = new Set<() => void>();
 let started = false;
 let generation = 0;
+// Set while the plugins are still being read in; installs and removals wait for it, so they work on the finished list.
+let starting: Promise<void> | null = null;
 
 export function subscribe(listener: () => void) {
     listeners.add(listener);
@@ -89,8 +91,8 @@ const fileHooks = {
     files: () => [...plugins.keys()],
     read: (file: string) => find(file)?.code ?? getAll().find(p => p.file.toLowerCase() === file.toLowerCase())?.code,
     // A plugin rewriting a file (self-update, a library updater) keeps it on or off, as BetterDiscord does.
-    write: (file: string, code: string) => void installBd(file, code, false).catch(e => logger.error("Plugin self-update failed", e)),
-    remove: (file: string) => void removeBd(file).catch(e => logger.error("Plugin self-delete failed", e)),
+    write: (file: string, code: string) => installBd(file, code, false),
+    remove: (file: string) => removeBd(file),
 };
 
 function compile(file: string, code: string, meta: BdMeta) {
@@ -228,6 +230,13 @@ function appRendered() {
 export async function startRuntime() {
     if (started || !settings.store.runBetterDiscord) return;
     started = true;
+    const mine = starting = loadAll().finally(() => {
+        if (starting === mine) starting = null;
+    });
+    await mine;
+}
+
+async function loadAll() {
     const run = ++generation;
     try {
         await appRendered();
@@ -300,12 +309,16 @@ export function reload(idOrName: string) {
 export async function installBd(file: string, code: string, enable = true) {
     await Native.writeBdPlugin(file, code);
     if (enable && !settings.store.bdEnabled.includes(file)) saveEnabled([...settings.store.bdEnabled, file]);
+    while (starting) await starting;
+    // Starting up drops files it didn't find in the folder yet from this list.
+    if (enable && !settings.store.bdEnabled.includes(file)) saveEnabled([...settings.store.bdEnabled, file]);
     if (!started) return;
     load(file, code);
     emit();
 }
 
 export async function removeBd(file: string) {
+    while (starting) await starting;
     const plugin = plugins.get(file);
     if (plugin) {
         stop(plugin);

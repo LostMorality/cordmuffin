@@ -172,7 +172,7 @@ async function loadVenpmIndex(sourceId: string, url: string): Promise<ShelfEntry
             kind: gh ? "userplugin" : "browse",
             hidden: name.startsWith("_"),
             homepage: gh ? `https://github.com/${gh.owner}/${gh.repo}/tree/HEAD/${p.source.path ?? ""}` : webLink(p.source?.git ?? p.source?.tarball),
-            userplugin: gh ? { ...gh, ref: p.source.ref ?? p.source.tag, path: p.source.path ?? gh.path, folder: folderName(name), dependencies: Array.isArray(p.dependencies) ? p.dependencies : [] } : undefined,
+            userplugin: gh ? { ...gh, ref: p.source.ref ?? p.source.tag ?? p.versions?.[p.version]?.git_tag, path: p.source.path ?? gh.path, folder: folderName(name), dependencies: Array.isArray(p.dependencies) ? p.dependencies : [] } : undefined,
         } satisfies ShelfEntry;
     });
 }

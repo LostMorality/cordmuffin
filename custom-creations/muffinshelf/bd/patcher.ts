@@ -66,14 +66,26 @@ function runChildren(patch: Patch, thisArg: any, args: any[]) {
     if (!insteads.length) {
         result = original.apply(thisArg, args);
     } else {
-        for (const child of insteads) {
-            try {
-                const ret = child.callback(thisArg, args, original.bind(thisArg));
-                if (ret !== undefined) result = ret;
-            } catch (e) {
-                logger.error(`${child.caller} instead patch on ${String(patch.functionName)} threw`, e);
-            }
-        }
+        // As in BetterDiscord: each patch is handed the next one, and only the last one the real function.
+        const next = (index: number): AnyFn => {
+            const child = insteads[index];
+            return function (this: any, ...inner: any[]) {
+                const self = this ?? thisArg;
+                if (!child) {
+                    const ret = original.apply(self, inner);
+                    if (result === undefined) result = ret;
+                    return ret;
+                }
+                try {
+                    const ret = child.callback(self, inner, next(index + 1));
+                    if (ret !== undefined) result = ret;
+                } catch (e) {
+                    logger.error(`${child.caller} instead patch on ${String(patch.functionName)} threw`, e);
+                }
+                return result;
+            };
+        };
+        next(0).apply(thisArg, args);
     }
 
     for (const child of children.filter(c => c.type === "after")) {
