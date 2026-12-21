@@ -19,11 +19,11 @@ const TOKI_WORDS = new Set([
     "monsuta", "sin", "lasina", "poka", "soweli", "sewi", "elena", "epiku", "moli", "pona", "lanpan", "alasa", "anu", "kute",
     "uta", "luka", "suno", "sama", "awen", "namako", "suwi", "noka", "seli", "mije", "sike", "jan", "pali", "tawa", "inli",
     "nasa", "mani", "wan", "insa", "nijon", "nasin", "kalama", "ijo", "toki", "anpa", "kala", "kepeken", "ko", "kon", "pana",
-    "tu", "supa", "kin", "usawi", "yupekosi", "li", "e"
+    "tu", "supa", "kin", "usawi", "yupekosi", "li", "e", "a", "o"
 ]);
 
-// Words other languages use too (Spanish "mi casa en la playa", English "open it"), so they don't count as proof alone.
-const SHARED_WORDS = new Set(["la", "en", "mi", "ma", "ni", "pan", "open", "ken", "mama", "sin", "tan", "jan", "len", "e"]);
+// Words other languages use too (Spanish "mi casa en la playa", English "open a pan"), so they don't count as proof alone.
+const SHARED_WORDS = new Set(["la", "en", "mi", "ma", "ni", "pan", "open", "ken", "mama", "sin", "tan", "jan", "len", "e", "a", "o"]);
 
 function isTokiPona(text: string) {
     const words = text.match(/\p{L}+/gu) ?? [];
