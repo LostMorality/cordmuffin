@@ -82,6 +82,7 @@ function StickerThumb(sticker: ThumbSticker) {
         return (
             <img
                 src={url}
+                alt=""
                 width={24}
                 height={24}
                 loading="lazy"
@@ -288,7 +289,7 @@ function CurrentDefault({ id }: { id?: string; }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0 10px", color: "var(--text-default)" }}>
             {sticker?.format_type === LOTTIE
                 ? <StickerRenderer sticker={sticker} size={32} disableAnimation />
-                : url && <img src={url} width={32} height={32} style={{ borderRadius: 4, objectFit: "contain" }} />}
+                : url && <img src={url} alt="" width={32} height={32} style={{ borderRadius: 4, objectFit: "contain" }} />}
             <span style={{ fontSize: 14 }}>
                 {sticker ? <>Default: <b>{sticker.name}</b></> : "No default greet sticker"}
             </span>
@@ -385,9 +386,16 @@ function GreetMenu({ channel, message }: { message: Message | null, channel: Cha
     const [query, setQuery] = React.useState("");
     const q = query.trim().toLowerCase();
 
+    // Stickers can still be loading when the menu opens, and permissions can change while it's up.
+    const [stickerData, stickersChanged] = React.useReducer((n: number) => n + 1, 0);
+    React.useEffect(() => {
+        const stores = [StickersStore, GuildStore, PermissionStore, UserStore];
+        for (const store of stores) store.addChangeListener(stickersChanged);
+        return () => stores.forEach(store => store.removeChangeListener(stickersChanged));
+    }, []);
     const serverStickerGroups = React.useMemo(
         () => getSendableStickers(channel, onlyCurrentGuildStickers),
-        [channel, onlyCurrentGuildStickers]
+        [channel, onlyCurrentGuildStickers, stickerData]
     );
 
     const defaultSticker: { id: string; name: string; format_type: number; } | null = (() => {
