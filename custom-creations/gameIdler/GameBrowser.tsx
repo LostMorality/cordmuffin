@@ -179,7 +179,7 @@ function GameBrowser({ modalProps }: { modalProps: RenderModalProps; }) {
     const appIds = useMemo(() => new Set(apps?.map(a => a.id)), [apps]);
     const favoriteSet = useMemo(() => new Set(favorites.filter(id => !apps || appIds.has(id))), [favoriteKey, appIds]);
     const detectedKey = useStateFromStores([RunningGameStore], () => RunningGameStore.getGamesSeen(true).map(g => g.id).filter(Boolean).join(","));
-    const detectedSet = useMemo(() => new Set(detectedKey.split(",")), [detectedKey]);
+    const detectedSet = useMemo(() => new Set(detectedKey.split(",").filter(Boolean)), [detectedKey]);
 
     const filtered = useMemo(() => {
         if (!apps) return [];
