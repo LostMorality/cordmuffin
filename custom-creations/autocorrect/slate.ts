@@ -56,19 +56,31 @@ function caretPoint(editor: SlateEditor): Point | null {
 function textBeforeCaret(editor: SlateEditor): { line: string; all: string; } | null {
     const sel = editor.selection;
     if (!sel) return null;
-    const [blockIndex, leaf] = sel.anchor.path;
+    const { path } = sel.anchor;
     const text = (n: SlateNode): string => isText(n) ? n.text : n.type && n.type !== "line" ? INLINE : (n.children ?? []).map(text).join("");
     // top level blocks (lines, quotes) keep their text; only inline elements like mentions and emoji collapse
-    const block = (n: SlateNode): string => isText(n) ? n.text : (n.children ?? []).map(text).join("");
+    const block = (n: SlateNode): string => isText(n) ? n.text : (n.children ?? []).map(text).join((n.children?.[0] as SlateElement | undefined)?.type === "line" ? "\n" : "");
 
+    // A quote holds lines of its own, so go down to the line the caret is in and keep the lines passed on the way.
+    const passed: string[] = [];
+    let blocks: SlateNode[] = editor.children;
+    let depth = 0;
+    let lineNode: SlateElement | undefined;
+    for (; depth < path.length - 1; depth++) {
+        passed.push(...blocks.slice(0, path[depth]).map(block));
+        lineNode = blocks[path[depth]] as SlateElement | undefined;
+        blocks = lineNode?.children ?? [];
+        if ((blocks[0] as SlateElement | undefined)?.type !== "line") break;
+    }
+
+    const leaf = path[depth + 1];
     let line = "";
-    const lineNode = editor.children[blockIndex] as SlateElement | undefined;
     lineNode?.children?.forEach((child, i) => {
         if (i < leaf) line += text(child);
         else if (i === leaf && isText(child)) line += child.text.slice(0, sel.anchor.offset);
     });
 
-    const earlier = editor.children.slice(0, blockIndex).map(block).join("\n");
+    const earlier = passed.join("\n");
     return { line, all: earlier ? `${earlier}\n${line}` : line };
 }
 

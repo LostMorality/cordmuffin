@@ -92,6 +92,8 @@ const CHAT_WORDS = `
 `;
 const NO_SUGGEST = "fr bc rn np ty dm vc gg gl gn gm ez wp hf gj yw jk og ig ur u w l ya yo sis sup bet cap mid goat ratio stan rip pov ima cos coz nty sth def prob asl kk ff mb frfr lfg hru wru alr nm nmu idek ttys";
 const BANNED = "nigger niggers nigga niggas faggot faggots fag fags retard retards retarded tranny trannies chink chinks spic spics kike kikes";
+// Explicit words stay known, so typing one on purpose is left alone, but a typo is never turned into one.
+const EXPLICIT = "bestiality blowjob blowjobs bukkake cock cocks creampie cum cumming cumshot cumshots cunt cunts deepthroat dildo dildos ejaculate ejaculated ejaculating ejaculation fellatio gangbang gangbangs handjob handjobs hentai hooker hookers horny incest jizz masturbate masturbated masturbates masturbating masturbation milf milfs molest molested molester nipple nipples orgasm orgasms orgy pedophile pedophiles pedophilia porn porno pornographic pornography pornstar pornstars pussies pussy rape raped rapes raping rapist rapists semen slut sluts sperm threesome threesomes titties titty twat upskirt whore whores xxx zoophilia";
 
 const CONTRACTIONS = `
 120 i'm 130 it's 150 don't 300 that's 300 can't 350 i'll 350 didn't 400 you're 500 i've 500 doesn't 600 what's 700 isn't 700 won't
@@ -345,6 +347,7 @@ function build(uni: Unigrams, bi: Bigrams | null, core: boolean): EngineData {
 
     for (const w of NO_SUGGEST.split(" ")) flag(w, Flag.NoSuggest);
     for (const w of BANNED.split(" ")) flag(w, Flag.NoSuggest);
+    for (const w of EXPLICIT.split(" ")) flag(w, Flag.NoSuggest);
     for (const w of FORCED.split(" ")) if (base.has(w)) flag(w, Flag.NotKnown | Flag.NoSuggest);
 
     const entries = [...base.entries()].sort((a, b) => b[1] - a[1]);
