@@ -356,6 +356,8 @@ function evaluate() {
     const toEnroll: Quest[] = [];
     const hidden = questifyHidden();
     const now = Date.now();
+    // The soonest a quest held back by an earlier failure may go again.
+    let retryIn = Infinity;
 
     for (const quest of QuestStore.quests.values()) {
         const status = quest.userStatus;
@@ -383,11 +385,17 @@ function evaluate() {
         if (!status?.enrolledAt) {
             // Pressing Complete accepts the quest too, so a quest hidden in Questify still runs when asked for.
             const wanted = forced.has(quest.id) || (settings.store.autoEnroll && !hidden.has(quest.id));
-            if (wanted && now - (enrollFailedAt.get(quest.id) ?? 0) > ENROLL_RETRY_MS) toEnroll.push(quest);
+            const enrollIn = (enrollFailedAt.get(quest.id) ?? 0) + ENROLL_RETRY_MS - now;
+            if (wanted && enrollIn > 0) retryIn = Math.min(retryIn, enrollIn);
+            else if (wanted) toEnroll.push(quest);
             continue;
         }
 
-        if (now - (failedAt.get(quest.id) ?? 0) < RETRY_MS) continue;
+        const waitFor = (failedAt.get(quest.id) ?? 0) + RETRY_MS - now;
+        if (waitFor > 0) {
+            retryIn = Math.min(retryIn, waitFor);
+            continue;
+        }
         startRun(quest, picked.task, picked.kind);
     }
 
@@ -396,6 +404,7 @@ function evaluate() {
         for (const extra of games.slice(1)) finishRun(extra, false);
     }
 
+    if (retryIn !== Infinity) scheduleEvaluate(retryIn + 1000);
     if (toEnroll.length && !enrolling) void enrollAll(toEnroll);
 }
 
@@ -435,6 +444,7 @@ async function enrollAll(quests: Quest[]) {
                 enrollFailedAt.set(quest.id, Date.now());
                 // A card press waits on this; let go of it so the card offers the button again instead of hanging.
                 if (forced.delete(quest.id)) toast(`Discord didn't accept ${questName(quest)}. Press the button to try again.`, "critical");
+                refreshCards();
                 return;
             }
 
@@ -747,12 +757,17 @@ async function boardGames(): Promise<KeptGame[]> {
 // entry to turn up instead of firing once and missing it.
 async function clearRecentActivity(appId: string, label: string, since: number) {
     const mine = generation;
+    const owner = userId;
+    if (!owner) return;
+    const calledOff = () => generation !== mine || userId !== owner || !settings.store.clearActivity || isKept(appId);
 
     for (let tries = 0; tries < 6; tries++) {
         await sleep(tries === 0 ? 5000 : 10_000);
-        if (generation !== mine || !userId || !settings.store.clearActivity || isKept(appId)) return;
+        if (calledOff()) return;
 
         const entry = (await outboxEntries()).find(e => e.extra?.application_id === appId);
+        // Reading the list takes a moment: the account, the setting or the kept games may have changed meanwhile.
+        if (calledOff()) return;
         if (!entry) continue;
 
         // One entry is one unbroken session. If it began before the quest did, it holds time you really played,
@@ -764,7 +779,8 @@ async function clearRecentActivity(appId: string, label: string, since: number) 
             return;
         }
 
-        await deleteOutboxEntry(entry, userId);
+        await deleteOutboxEntry(entry, owner);
+        if (userId !== owner) return;
         if ((await outboxEntries()).some(e => e.id === entry.id)) {
             logger.warn(`${label}: Discord kept the recent activity entry`);
             toast(`Couldn't take ${label} off Recent activity.`, "critical");
@@ -896,7 +912,7 @@ async function runGame(run: Run): Promise<boolean> {
             run.note = `${Math.floor(progress / 60)}/${Math.round(run.task.target / 60)} min, about ${Math.ceil(left / 60)} min left`;
         } else if (Date.now() - startedAt > DETECT_TIMEOUT_MS) {
             if (run.spoofed && settings.store.direct) {
-                if (![...runs.values()].some(r => r !== run && r.appId === appId)) unspoofGame(appId);
+                if (![...runs.values()].some(r => r !== run && r.kind === "game" && r.spoofed && r.appId === appId)) unspoofGame(appId);
                 run.spoofed = false;
                 run.kind = "direct";
                 return runDirect(run);
@@ -1095,6 +1111,11 @@ const tickers = new Set<() => void>();
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 let tickWasActive = true;
 
+// A card can change while nothing runs, when the timer below leaves it alone.
+function refreshCards() {
+    for (const tick of tickers) tick();
+}
+
 function useTick() {
     const [, tick] = React.useReducer((n: number) => n + 1, 0);
     React.useEffect(() => {
@@ -1102,7 +1123,7 @@ function useTick() {
         tickTimer ??= setInterval(() => {
             // Nothing counts down while no quest is running, so idle cards don't re-render; one last tick shows the finished state.
             const active = runs.size > 0;
-            if (active || tickWasActive) for (const t of tickers) t();
+            if (active || tickWasActive) refreshCards();
             tickWasActive = active;
         }, 1000);
         return () => {
@@ -1137,6 +1158,7 @@ function completeNow(questId: string) {
     achievementPosted.delete(questId);
     lastProblem.delete(questId);
     scheduleEvaluate(0);
+    refreshCards();
 }
 
 function stopQuest(questId: string) {
@@ -1144,6 +1166,7 @@ function stopQuest(questId: string) {
     forced.delete(questId);
     const run = runs.get(questId);
     if (run) finishRun(run, false);
+    refreshCards();
 }
 
 function cardState(quest: Quest) {
