@@ -112,13 +112,15 @@ async function offerUpdate(from: string, to: string) {
 
 async function check(manual: boolean) {
     if (checking || !isRunning() || !Native) return;
-    const mode = settings.store.updateMode;
     // "Stay on this version" means no background traffic at all; only "Check now" contacts the store.
-    if (mode === "pinned" && !manual) return;
+    if (settings.store.updateMode === "pinned" && !manual) return;
     checking = true;
     try {
         const status = setStatus(await Native.checkLatest());
         if (!isRunning()) return;
+        // Read after the wait, so a change made meanwhile counts.
+        const mode = settings.store.updateMode;
+        if (mode === "pinned" && !manual) return;
         if (status.lastError || !status.latest) {
             if (manual) notify(status.lastError ?? "Couldn't reach the Chrome Web Store.", "critical");
             return;
