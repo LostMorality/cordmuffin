@@ -114,13 +114,14 @@ function floatText(x: number, y: number, text: string, big = false) {
 }
 
 function take(item: Loot) {
-    if (!loot.has(item) || isRunning()) return;
+    if (!loot.has(item) || !item.spilled && isRunning()) return;
     const r = item.el.getBoundingClientRect();
     remove(item);
     play("coin", settings.store.soundVolume);
     floatText(r.left + r.width / 2, r.top, `+${item.value}`);
+    if (item.spilled) return;
     addGoldFound(item.value);
-    if (!item.spilled) onGoldGrabbed();
+    onGoldGrabbed();
 }
 
 function place(item: Omit<Loot, "el">, className: string, src: string, title: string, onTake: (item: Loot) => void) {
@@ -134,14 +135,11 @@ function place(item: Omit<Loot, "el">, className: string, src: string, title: st
     img.alt = "";
     el.appendChild(img);
     const full: Loot = { ...item, el };
-    el.addEventListener("mousedown", e => {
+    // Enter and Space only send a click. Taking something twice does nothing.
+    for (const type of ["mousedown", "click"]) el.addEventListener(type, e => {
         e.preventDefault();
         e.stopPropagation();
         onTake(full);
-    });
-    el.addEventListener("click", e => {
-        e.preventDefault();
-        e.stopPropagation();
     });
     loot.add(full);
     field!.appendChild(el);
@@ -200,6 +198,8 @@ function breakPot(pot: Loot) {
         addHoneyPot();
         // A random amount, spilled as a ring of piles to pick up.
         const total = 5 * Math.round(rand(20, 100));
+        // Counted now, so it's yours even if a pile leaves the screen before it's picked up.
+        addGoldFound(total);
         const count = Math.max(4, Math.min(10, Math.round(total / 50)));
         floatText(r.left + r.width / 2, r.top, `${total} GOLD`, true);
         let left = total;

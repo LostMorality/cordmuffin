@@ -98,16 +98,18 @@ function FoundTab() {
 
     const counts = new Map<string, number>();
     found.forEach(f => counts.set(f.item, (counts.get(f.item) ?? 0) + 1));
-    const groups = new Map<string, Map<string, FoundItem[]>>();
+    const groups = new Map<string, { name: string; places: Map<string, Place>; }>();
     const dms = found.filter(f => !f.guildId);
     const servers = found.filter(f => f.guildId);
     for (const f of [...dms, ...servers]) {
         const { group, place } = placeName(f);
-        const key = f.guildId ? `server:${group}` : "dm:DMs";
-        if (!groups.has(key)) groups.set(key, new Map());
-        const places = groups.get(key);
-        places?.set(place, [...(places.get(place) ?? []), f]);
+        const key = f.guildId ?? "dms";
+        const { places } = groups.get(key) ?? groups.set(key, { name: group, places: new Map() }).get(key)!;
+        const at = places.get(f.channelId);
+        if (at) at.items.push(f);
+        else places.set(f.channelId, { name: place, items: [f] });
     }
+    const dmGroup = groups.get("dms");
 
     return (
         <div className={cl("found")}>
@@ -121,12 +123,12 @@ function FoundTab() {
             </div>
             <div className={cl("section-title")}>DMs ({dms.length})</div>
             {!dms.length && <Paragraph>None found in DMs yet.</Paragraph>}
-            {[...groups].filter(([k]) => k.startsWith("dm:")).map(([key, places]) => <Group key={key} places={places} />)}
+            {dmGroup && <Group places={dmGroup.places} />}
             <div className={cl("section-title")}>Servers ({servers.length})</div>
             {!servers.length && <Paragraph>None found in servers yet.</Paragraph>}
-            {[...groups].filter(([k]) => k.startsWith("server:")).map(([key, places]) => (
-                <div key={key} className={cl("server")}>
-                    <div className={cl("server-name")}>{key.slice(7)}</div>
+            {[...groups].filter(([id]) => id !== "dms").map(([id, { name, places }]) => (
+                <div key={id} className={cl("server")}>
+                    <div className={cl("server-name")}>{name}</div>
                     <Group places={places} />
                 </div>
             ))}
@@ -135,12 +137,18 @@ function FoundTab() {
     );
 }
 
-function Group({ places }: { places: Map<string, FoundItem[]>; }) {
+/** The finds of one channel or DM. */
+interface Place {
+    name: string;
+    items: FoundItem[];
+}
+
+function Group({ places }: { places: Map<string, Place>; }) {
     return (
         <div className={cl("places")}>
-            {[...places].map(([place, items]) => (
-                <div key={place} className={cl("place")}>
-                    <span className={cl("place-name")}>{place}</span>
+            {[...places].map(([id, { name, items }]) => (
+                <div key={id} className={cl("place")}>
+                    <span className={cl("place-name")}>{name}</span>
                     <span>{items.map(i => itemInfo(i.item).emoji).join(" ")}</span>
                 </div>
             ))}

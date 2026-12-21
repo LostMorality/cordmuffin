@@ -576,10 +576,6 @@
     to { opacity: 0; transform: translate(26px, 40px) rotate(35deg); }
 }
 
-.vc-ransom-loot-tag-big {
-    font-size: 22px;
-}
-
 .vc-ransom-loot-tag {
     position: absolute;
     translate: -50% -100%;
@@ -588,6 +584,10 @@
     text-shadow: 0 1px 0 #000, 0 0 4px #000;
     pointer-events: none;
     animation: vc-ransom-fine 1s ease-out forwards;
+}
+
+.vc-ransom-loot-tag-big {
+    font-size: 22px;
 }
 
 .vc-ransom-gold-lost {

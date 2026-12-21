@@ -88,6 +88,8 @@ function removeCard() {
 
 /** Puts Discord back and forgets the broken state. */
 async function mend() {
+    // A loss or revive still waiting on a save must not carry on once Discord is back.
+    generation++;
     clearInterval(watch);
     watch = undefined;
     removeCard();
@@ -177,15 +179,17 @@ async function revive() {
     if (scene || reviving) return;
     // Held across the awaits so a double click can't take the gold twice or open two doorways.
     reviving = true;
+    const mine = generation;
     try {
         const { goldFound } = await getStats();
+        if (mine !== generation) return;
         if (goldFound < REVIVE_MIN) return kill();
         removeCard();
         await takeAllGold();
         // Paid for: a restart during the light shouldn't bring the broken Discord (and a death) back.
         void DataStore.del(WRECK_KEY).catch(() => { });
         addRevive();
-        if (active) lightEnding();
+        if (mine === generation) lightEnding();
     } finally {
         reviving = false;
     }
@@ -249,7 +253,7 @@ function kill() {
     // Dying settles it: a restart from here on shouldn't bring the broken Discord (or another death) back.
     void DataStore.del(WRECK_KEY).catch(() => { });
     // If saving fails the death screen still plays, so the screen never sticks on black.
-    void Promise.all([takeAllGold(), addDeath()]).catch(() => [0, 1]).then(([lost, deaths]) => {
+    void Promise.all([takeAllGold().catch(() => 0), addDeath().catch(() => 1)]).then(([lost, deaths]) => {
         if (!active) return end();
         timers.push(setTimeout(() => root.classList.add("vc-ransom-kill-black"), face ? 900 : 200));
         timers.push(setTimeout(() => {

@@ -99,7 +99,7 @@ function tick() {
         const room = wrecked ? Math.max(0, Math.floor(pieces.length * 0.35) - (pieces.length - standing.length)) : 2;
         for (const el of some(standing, Math.min(2, room))) {
             save(el);
-            el.dataset.vcRansomFell = "";
+            el.dataset.vcRansomFell = "true";
             el.style.transition = `translate ${rand(0.7, 1.3).toFixed(2)}s cubic-bezier(0.5, 0, 1, 0.6), rotate 1.1s ease-in, opacity 1.2s ease-in`;
             el.style.rotate = `${rand(-45, 45) | 0}deg`;
             el.style.translate = `${rand(-40, 40) | 0}px ${rand(120, 420) | 0}px`;

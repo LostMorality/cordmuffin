@@ -67,27 +67,40 @@ async function loadDay() {
     return day;
 }
 
-const saveDay = (d: Day) => DataStore.set(DAY_KEY, { day: d.day, rolled: [...d.rolled], pending: { ...d.pending }, count: d.count });
+const copyDay = (d: Day): Day => ({ day: d.day, rolled: [...d.rolled], pending: { ...d.pending }, count: d.count });
+const saveDay = (d: Day) => DataStore.set(DAY_KEY, copyDay(d));
+
+// Changes to the finds run one after another, so two at once can't undo each other.
+let foundQueue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(change: () => Promise<T>) {
+    const run = foundQueue.then(change);
+    foundQueue = run.catch(() => { });
+    return run;
+}
 
 export async function getFound() {
     const saved = await DataStore.get<FoundItem[]>(FOUND_KEY);
     return Array.isArray(saved) ? saved.map(f => ({ ...f })) : [];
 }
 
-export async function clearFound() {
-    await DataStore.del(FOUND_KEY);
-    listeners.forEach(l => l());
+export function clearFound() {
+    return inTurn(async () => {
+        await DataStore.del(FOUND_KEY);
+        listeners.forEach(l => l());
+    });
 }
 
-export async function takeFound(count: number) {
-    const found = await getFound();
-    const taken: FoundItem[] = [];
-    for (let i = 0; i < count && found.length; i++) taken.push(...found.splice(Math.floor(Math.random() * found.length), 1));
-    if (taken.length) {
-        await DataStore.set(FOUND_KEY, found);
-        listeners.forEach(l => l());
-    }
-    return taken;
+export function takeFound(count: number) {
+    return inTurn(async () => {
+        const found = await getFound();
+        const taken: FoundItem[] = [];
+        for (let i = 0; i < count && found.length; i++) taken.push(...found.splice(Math.floor(Math.random() * found.length), 1));
+        if (taken.length) {
+            await DataStore.set(FOUND_KEY, found);
+            listeners.forEach(l => l());
+        }
+        return taken;
+    });
 }
 
 export const itemInfo = (id: ItemId) => ITEMS.find(i => i.id === id) ?? ITEMS[0];
@@ -147,12 +160,20 @@ function show(channelId: string, guildId: string | undefined, spot: Spot, tries 
 
 async function collect(channelId: string, guildId: string | undefined, item: ItemId) {
     clearShown();
-    const d = await loadDay();
-    delete d.pending[channelId];
-    await saveDay(d);
-    const found = await getFound();
-    found.push({ item, channelId, ...(guildId ? { guildId } : {}), at: Date.now() });
-    await DataStore.set(FOUND_KEY, found);
+    const found = await inTurn(async () => {
+        const d = await loadDay();
+        const spot = d.pending[channelId];
+        const list = [...await getFound(), { item, channelId, ...(guildId ? { guildId } : {}), at: Date.now() }];
+        delete d.pending[channelId];
+        try {
+            // Saved together, so a failed save leaves the item in the chat to find again.
+            await DataStore.setMany([[DAY_KEY, copyDay(d)], [FOUND_KEY, list]]);
+        } catch (e) {
+            if (spot) d.pending[channelId] = spot;
+            throw e;
+        }
+        return list;
+    });
     play("coin", settings.store.soundVolume);
     const info = itemInfo(item);
     notify(`You found ${info.article} ${info.name} ${info.emoji}! That's ${found.length} found so far.`, "success");

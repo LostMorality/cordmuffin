@@ -754,10 +754,8 @@ function startRansom() {
             }
         };
         el.addEventListener("mousedown", take);
-        el.addEventListener("click", e => {
-            e.preventDefault();
-            e.stopPropagation();
-        });
+        // Enter and Space only send a click.
+        el.addEventListener("click", take);
         piles.add(pile);
         field.appendChild(el);
     };
@@ -834,6 +832,7 @@ function startRansom() {
     root.addEventListener("mousedown", spamGuard(root, fine => {
         if (round.over) return false;
         round.owed += fine;
+        round.gold += fine;
         countTo(num, round.owed);
         goldBox.classList.remove("vc-ransom-fined");
         void goldBox.offsetWidth;
@@ -934,7 +933,7 @@ function startEasterEgg() {
         el.style.top = `${rand(10, 82)}vh`;
         el.appendChild(picture(image("coin"), ""));
         let taken = false;
-        el.addEventListener("mousedown", e => {
+        const take = (e: Event) => {
             e.preventDefault();
             e.stopPropagation();
             if (round.over || taken) return;
@@ -955,7 +954,9 @@ function startEasterEgg() {
                 round.over = true;
                 timers.push(setTimeout(() => paid(round), 700));
             }
-        });
+        };
+        el.addEventListener("mousedown", take);
+        el.addEventListener("click", take);
         field.appendChild(el);
         timers.push(setTimeout(() => {
             if (!taken) el.remove();
@@ -1038,6 +1039,7 @@ function startEasterEgg() {
     root.addEventListener("mousedown", spamGuard(root, fine => {
         if (round.over) return false;
         round.owed += fine;
+        round.gold += fine;
         owedLabel.textContent = `PAY ${round.owed}`;
         restart(owedLabel, "vc-ransom-fined");
         return true;
