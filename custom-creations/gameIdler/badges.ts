@@ -55,6 +55,12 @@ export interface SeenBadges {
     at: number;
 }
 
+export interface AccountBadges {
+    pending: PendingCredit[];
+    lastSeen: SeenBadges | null;
+    updateClock: UpdateClock | null;
+}
+
 interface RawBadge {
     badge_id: number;
     progress?: { current: number; }[];
@@ -80,6 +86,8 @@ function learnFromRanks(raw: RawBadge[]) {
 
 // A reading that fails the check is only trusted once the next look shows exactly the same numbers again.
 let doubted: { hours: number | null; games: number | null; } | null = null;
+// Readings still waiting for that second look. They must not clear or add to the waiting list.
+const unconfirmed = new WeakSet<Badges>();
 
 function impossibleJump(last: SeenBadges, hours: number | null, games: number | null, now: number) {
     const days = Math.max(1, Math.ceil((now - last.at) / DAY_MS));
@@ -99,7 +107,10 @@ function learnFromChange(result: Partial<Record<BadgeKind, BadgeProgress>>, now:
     if (last && impossibleJump(last, hours, games, now)) {
         const confirmed = doubted?.hours === hours && doubted?.games === games;
         doubted = confirmed ? null : { hours, games };
-        if (!confirmed) logger.warn("Ignoring a badge reading that jumped too far", { last, hours, games });
+        if (!confirmed) {
+            unconfirmed.add(result);
+            logger.warn("Ignoring a badge reading that jumped too far", { last, hours, games });
+        }
         // Confirmed means the new numbers are real, but the jump still says nothing about when the update ran.
         if (confirmed) settings.store.lastSeen = { hours, games, at: now };
         return;
@@ -139,6 +150,11 @@ export async function loadBadges(): Promise<Partial<Record<BadgeKind, BadgeProgr
             tiers: badge.tiers.map(t => ({ name: t.name, threshold: t.requirements?.[0]?.threshold ?? 0 })).sort((a, b) => a.threshold - b.threshold)
         };
     }
+    // The account was switched while this was loading, so the numbers say nothing about the one signed in now.
+    if (!userId || !isBadgeAccount(userId)) {
+        unconfirmed.add(result);
+        return result;
+    }
     try {
         learnFromRanks(raw);
         learnFromChange(result, Date.now());
@@ -159,12 +175,34 @@ function isCounted(entry: PendingCredit, badges: Partial<Record<BadgeKind, Badge
     const amount = kind === "time" ? Math.floor(entry.hours) : entry.games;
     const current = badges[kind]?.current;
     if (!amount) return true;
+    if (unconfirmed.has(badges)) return false;
     return base != null && current != null && current >= base + amount;
 }
 
 // Items read through settings.store come back wrapped, and a wrapped item saved back breaks every later settings save.
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
 export function savedPending(): PendingCredit[] {
     return settings.store.pending.map(e => ({ at: e.at, hours: e.hours, games: e.games, baseHours: e.baseHours, baseGames: e.baseGames }));
+}
+
+export const isBadgeAccount = (id: string) => settings.store.badgeAccount === id;
+
+// Every account has its own badges, so the tracker's saved state is put away and brought back with it.
+export function switchBadgeAccount(id: string) {
+    const { store } = settings;
+    if (!id || store.badgeAccount === id) return;
+    doubted = null;
+    // State saved before accounts were kept apart belongs to whoever is signed in now.
+    if (store.badgeAccount) {
+        const { [id]: mine, ...others }: Record<string, AccountBadges> = plain(store.otherAccounts);
+        others[store.badgeAccount] = plain({ pending: savedPending(), lastSeen: store.lastSeen, updateClock: store.updateClock });
+        store.otherAccounts = others;
+        store.pending = mine?.pending ?? [];
+        store.lastSeen = mine?.lastSeen ?? null;
+        store.updateClock = mine?.updateClock ?? null;
+    }
+    store.badgeAccount = id;
 }
 
 type Badges = Partial<Record<BadgeKind, BadgeProgress>>;
@@ -194,8 +232,17 @@ function summarize(kept: PendingCredit[], badges: Badges) {
     };
 }
 
-export function recordCredit(hours: number, games: number, badges: Badges | null) {
+export function recordCredit(hours: number, games: number, reading: Badges | null, account: string) {
     if (hours <= 0 && games <= 0) return;
+    if (!isBadgeAccount(account)) {
+        const others: Record<string, AccountBadges> = plain(settings.store.otherAccounts);
+        const saved = others[account];
+        if (!saved) return;
+        saved.pending.push({ at: Date.now(), hours, games, baseHours: null, baseGames: null });
+        settings.store.otherAccounts = others;
+        return;
+    }
+    const badges = reading && !unconfirmed.has(reading) ? reading : null;
     const kept = badges ? stillPending(savedPending(), badges) : savedPending();
     const pending = badges ? summarize(kept, badges) : null;
     settings.store.pending = [...kept, {

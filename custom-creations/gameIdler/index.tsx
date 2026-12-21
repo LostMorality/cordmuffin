@@ -18,7 +18,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { RunningGame } from "@vencord/discord-types";
 import { FluxDispatcher, RestAPI, RunningGameStore, UserStore } from "@webpack/common";
 
-import { loadBadges, type PendingCredit, savedPending, type SeenBadges, type UpdateClock } from "./badges";
+import { type AccountBadges, loadBadges, type PendingCredit, savedPending, type SeenBadges, switchBadgeAccount, type UpdateClock } from "./badges";
 import { analyticsBlocked } from "./conflicts";
 import { openGameBrowser } from "./GameBrowser";
 import { cancelCredit, stopCredit } from "./job";
@@ -114,6 +114,16 @@ export const settings = definePluginSettings({
     lastSeen: {
         type: OptionType.CUSTOM,
         default: null as SeenBadges | null,
+        description: ""
+    },
+    badgeAccount: {
+        type: OptionType.CUSTOM,
+        default: "",
+        description: ""
+    },
+    otherAccounts: {
+        type: OptionType.CUSTOM,
+        default: {} as Record<string, AccountBadges>,
         description: ""
     },
     runLog: {
@@ -548,6 +558,8 @@ export default definePlugin({
             const old = userId;
             userId = id;
             if (old) switchAccount(old);
+            switchBadgeAccount(id);
+            checkBadges();
         }
     },
 
@@ -577,6 +589,7 @@ export default definePlugin({
         oldCopyTimer = setTimeout(stopOldCopy, 0);
         lastTick = Date.now();
         userId = UserStore.getCurrentUser()?.id ?? "";
+        switchBadgeAccount(userId);
         appliedKey = parseGames(settings.store.games).join(",").toLowerCase();
         FluxDispatcher.addInterceptor(interceptor);
         updateRealTracking();

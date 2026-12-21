@@ -11,7 +11,7 @@ import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import type { RenderModalProps } from "@vencord/discord-types";
 import { extractAndLoadChunks, findByPropsLazy } from "@webpack";
-import { Modal, openModal, RunningGameStore, Select, TextInput, useEffect, useMemo, useRef, useState } from "@webpack/common";
+import { Modal, openModal, RunningGameStore, Select, TextInput, useEffect, useMemo, useRef, useState, useStateFromStores } from "@webpack/common";
 
 import { DetectableApp, isSpoofing, loadDetectable, settings, stopRotation } from ".";
 import { openAddGames } from "./AddTime";
@@ -178,7 +178,8 @@ function GameBrowser({ modalProps }: { modalProps: RenderModalProps; }) {
     const favoriteKey = favorites.join(",");
     const appIds = useMemo(() => new Set(apps?.map(a => a.id)), [apps]);
     const favoriteSet = useMemo(() => new Set(favorites.filter(id => !apps || appIds.has(id))), [favoriteKey, appIds]);
-    const detectedSet = useMemo(() => new Set(RunningGameStore.getGamesSeen(true).map(g => g.id)), []);
+    const detectedKey = useStateFromStores([RunningGameStore], () => RunningGameStore.getGamesSeen(true).map(g => g.id).filter(Boolean).join(","));
+    const detectedSet = useMemo(() => new Set(detectedKey.split(",")), [detectedKey]);
 
     const filtered = useMemo(() => {
         if (!apps) return [];

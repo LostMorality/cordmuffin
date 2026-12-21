@@ -228,7 +228,20 @@
 }
 
 .vc-gts-job-head-toggle {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
     cursor: pointer;
+}
+
+.vc-gts-job-head-toggle:focus-visible {
+    outline: 2px solid var(--focus-primary);
+    outline-offset: 2px;
 }
 
 .vc-gts-job-close {

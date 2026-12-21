@@ -8,10 +8,10 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
-import { createRoot, useEffect, useState } from "@webpack/common";
+import { createRoot, useEffect, UserStore, useState } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
-import { BadgeKind, BadgeProgress, getPending, recordCredit } from "./badges";
+import { BadgeKind, BadgeProgress, getPending, isBadgeAccount, recordCredit } from "./badges";
 import { logRun, RunStatus } from "./runLog";
 import { CreditError, CreditPlan, creditPlaytime, CreditProgress } from "./science";
 
@@ -68,16 +68,16 @@ export function useCrediting() {
 }
 
 // Only feeds the badge tracker and the run log; a problem here must never turn a good run into a failed one.
-function logSent(job: CreditJob, sent: number, startedAt: number, status: RunStatus, httpStatus: number | null = null) {
+function logSent(job: CreditJob, account: string, sent: number, startedAt: number, status: RunStatus, httpStatus: number | null = null) {
     // Read before tally() adds this run to the waiting list.
     let waitingHours: number | null = null;
     try {
-        if (job.badges) waitingHours = Math.floor(getPending(job.badges).hours);
+        if (job.badges && isBadgeAccount(account)) waitingHours = Math.floor(getPending(job.badges).hours);
     } catch (e) {
         logger.error("Couldn't read what's still waiting", e);
     }
     try {
-        tally(job, sent);
+        tally(job, account, sent);
     } catch (e) {
         logger.error("Couldn't save the badge tracker entry", e);
     }
@@ -100,11 +100,11 @@ function logSent(job: CreditJob, sent: number, startedAt: number, status: RunSta
 }
 
 // Discord no longer counts added hours, so only the new games are tracked as waiting.
-function tally(job: CreditJob, sent: number) {
+function tally(job: CreditJob, account: string, sent: number) {
     const games = new Set<string>();
     for (let i = 0; i < sent; i++) games.add(job.plan.at(i).game.id);
     const fresh = job.played ? [...games].filter(id => !job.played!.has(id)).length : 0;
-    recordCredit(0, fresh, job.badges);
+    recordCredit(0, fresh, job.badges, account);
 }
 
 function finish(result: JobResult) {
@@ -124,16 +124,19 @@ export async function startCredit(job: CreditJob) {
     if (running()) return;
     clearTimeout(closeTimer);
     const abort = controller = new AbortController();
+    // A cancelled run ends a little later, when the card may already belong to a newer one or another account.
+    const mine = () => controller === abort;
+    const account = UserStore.getCurrentUser()?.id ?? "";
     const startedAt = Date.now();
     const first: CreditProgress = { sent: 0, total: job.plan.length, etaMs: null, waitingMs: 0 };
     update({ progress: first, text: "Starting...", stopping: false });
     mount();
     let result: JobResult;
     try {
-        const sent = await creditPlaytime(job.plan, abort.signal, p => running() && update({ ...state!, progress: p, text: job.progressText(p) }));
+        const sent = await creditPlaytime(job.plan, abort.signal, p => mine() && running() && update({ ...state!, progress: p, text: job.progressText(p) }));
         // Stop pressed after the last batch went out still means everything was sent.
         const stopped = abort.signal.aborted && sent < job.plan.length;
-        logSent(job, sent, startedAt, stopped ? "stopped" : "done");
+        logSent(job, account, sent, startedAt, stopped ? "stopped" : "done");
         result = stopped
             ? { kind: "stopped", title: "Stopped", text: sent ? `${job.describe(sent)} were sent and still count.` : "Nothing was sent yet." }
             : { kind: "success", title: "Games added", text: job.doneText() };
@@ -141,7 +144,7 @@ export async function startCredit(job: CreditJob) {
         logger.error("Adding games failed", e);
         const sent = e instanceof CreditError ? e.sent : 0;
         const status = e instanceof CreditError ? (e.cause as { status?: number; } | undefined)?.status : undefined;
-        logSent(job, sent, startedAt, e instanceof CreditError && !status ? "no answer" : "failed", status ?? null);
+        logSent(job, account, sent, startedAt, e instanceof CreditError && !status ? "no answer" : "failed", status ?? null);
         const reason = status ? ` (Discord answered ${status})` : "";
         result = {
             kind: "failed",
@@ -154,9 +157,9 @@ export async function startCredit(job: CreditJob) {
                         ? `Discord stopped accepting games after ${job.describe(sent)}${reason}. The ones sent still count, so don't run the same thing again right away.`
                         : `Discord didn't accept the games${reason}. Try again in a bit.`
         };
-    } finally {
-        if (controller === abort) controller = null;
     }
+    if (!mine()) return;
+    controller = null;
     if (root) finish(result);
     else update(null);
 }
@@ -197,10 +200,10 @@ function ProgressCard() {
 
     return (
         <div className={cl("job", small && "job-small")} role="status">
-            <div className={cl("job-head", "job-head-toggle")} onClick={() => setSmall(s => !s)} title={small ? "Show details" : "Make smaller"}>
+            <button type="button" className={cl("job-head", "job-head-toggle")} onClick={() => setSmall(s => !s)} aria-expanded={!small} title={small ? "Show details" : "Make smaller"}>
                 <span className={cl("job-title")}>{small ? `Adding games · ${percent}%` : "Adding games"}</span>
-                <span className={cl("job-toggle")}>{small ? "▴" : "▾"}</span>
-            </div>
+                <span className={cl("job-toggle")} aria-hidden>{small ? "▴" : "▾"}</span>
+            </button>
             <div className={cl("job-bar")}>
                 <div className={cl("job-fill")} style={{ width: `${percent}%` }} />
             </div>
@@ -234,7 +237,8 @@ function unmount() {
 
 export function cancelCredit() {
     controller?.abort();
+    controller = null;
     clearTimeout(closeTimer);
-    state = null;
+    update(null);
     unmount();
 }

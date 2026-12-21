@@ -58,16 +58,27 @@ function readConsent(body: any): Consent {
 
 function loadConsent() {
     const me = UserStore.getCurrentUser()?.id ?? "";
-    if (consentLoad || consentFor === me && consent !== null && consent !== "unknown") return consentLoad;
+    if (consentLoad && consentFor === me) return consentLoad;
+    if (consentFor !== me) consent = null;
     consentFor = me;
-    consentLoad = RestAPI.get({ url: "/users/@me/consent" })
-        .then(res => setConsent(readConsent(res?.body)), () => setConsent("unknown"))
-        .finally(() => void (consentLoad = null));
-    return consentLoad;
+    // Asked again each time, since the setting can change in Discord. The last answer stays up until the new one is in.
+    const load: Promise<void> = RestAPI.get({ url: "/users/@me/consent" })
+        .then(res => readConsent(res?.body), (): Consent => "unknown")
+        .then(next => {
+            if (consentLoad !== load) return;
+            consentLoad = null;
+            if (next !== "unknown" || consent === null) setConsent(next);
+        });
+    consentLoad = load;
+    return load;
 }
 
 async function grantConsent() {
+    const account = consentFor;
     const res = await RestAPI.post({ url: "/users/@me/consent", body: { grant: [PERSONALIZE], revoke: [] } });
+    if (account !== consentFor) return;
+    // A check that started before the change would put the old answer back.
+    consentLoad = null;
     setConsent(readConsent(res?.body));
 }
 
