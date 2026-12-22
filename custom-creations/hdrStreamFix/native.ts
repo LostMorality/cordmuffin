@@ -7,7 +7,7 @@
 import { NativeSettings, RendererSettings } from "@main/settings";
 import { execFile, execFileSync } from "child_process";
 import { app } from "electron";
-import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "fs";
+import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeSync } from "fs";
 import { dirname, join } from "path";
 
 import { DISPLAY_PROBE, FAITHFUL_SHADER } from "./shader";
