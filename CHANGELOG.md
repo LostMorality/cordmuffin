@@ -2,6 +2,73 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2026-12-21
+
+### Autocorrect
+- A typo is never turned into an explicit word anymore.
+- Suggestions work inside quotes that span several lines.
+
+### Ransom
+- Two finds at the same moment no longer undo each other, and a find that can't be saved stays in the chat for you to grab again.
+- Gold from a pot counts right away, even if a pile leaves the screen before you pick it up.
+- Servers and DMs that share a name are listed separately under Found.
+- Enter and Space now pick things up too.
+
+### StreamIdler
+- If the saved job or send log can't be read for a moment, it waits and tries again instead of starting over it.
+- A second account login is never linked to a different main account, and your own Go Live quality always comes back.
+
+### QuestRunner
+- A quest that failed is tried again as soon as its wait is over, and its card updates right away.
+- Clearing recent activity stops if you switch accounts or change the setting in the meantime.
+
+### GameIdler
+- The badge tracker is kept separately for each account, and an unclear badge reading no longer changes your waiting list.
+- Games Discord detects show up in the Game Browser without reopening it.
+
+### PlatformSpoofer+
+- The quick button goes back to the platform you picked last.
+- A reconnect no longer drops a call you joined while it was waiting, and signing in always uses your real platform.
+
+### HDRStreamFix
+- A file left empty or half written by a crash or power loss is repaired by itself.
+
+### Dictation
+- Long dictation keeps the newest words in view, and switching models mid-recording counts from the next recording.
+
+### PluginPresets
+- If your presets can't be read, you get a Try Again button and nothing is overwritten.
+
+### CustomRPCShare
+- Warns you when an export is too big to import again and offers a file or a single preset instead.
+
+### Muffinshelf
+- A failed update puts the last working version back, and BetterDiscord plugins that patch the same thing work together.
+
+### OfficialCustomTypingIndicator
+- Saving your style no longer affects other account changes, and channel emoji permissions are followed.
+
+### GreetStickerPicker+
+- The menu updates when stickers finish loading.
+
+### SoundboardCloner
+- Sounds that load slowly show up without reopening the window.
+
+### TranslateItAll
+- Words shared by several languages no longer count as proof of one.
+
+### ProfileImages
+- The banner colour always shows, even when it loads early.
+
+### HideClientBadges
+- Badges come back properly if you turn hiding off while they load.
+
+### DiscrubLoader
+- A setting you change while it is loading now counts.
+
+### CordmuffinUpdater
+- Turning automatic checks off also stops a check that is already waiting.
+
 ## 2026-12-12
 
 ### StreamIdler
