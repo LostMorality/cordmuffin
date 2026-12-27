@@ -4,6 +4,9 @@ Newest changes come first, grouped under each date by plugin. The Cordmuffin Upd
 
 ## 2026-12-27
 
+### Installer
+- Installing and updating work again. Since December 22 they could stop with "ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE" because two files in Equicord named different versions of its build tool. The installer now sorts that out by itself.
+
 ### New plugins
 - New plugin: Smokescreen. Look muted, deafened or on camera in a call while you still hear and talk. Its three buttons sit next to your real Mute and Deafen. Off by default.
 - New plugin: BulkExpressionCloner. Copies emojis and stickers from any of your servers into servers you manage, in bulk. Off by default.
