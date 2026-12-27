@@ -25,6 +25,7 @@ interface GatewaySocket {
 
 let active: readonly Fake[] = [];
 let lastSent: { socket: GatewaySocket; state: VoiceState; } | null = null;
+let answered = true;
 const listeners = new Set<() => void>();
 
 export const isFaking = (fake: Fake) => active.includes(fake);
@@ -40,6 +41,12 @@ export function useActiveFakes() {
 
 export function remember(socket: GatewaySocket, state: VoiceState) {
     lastSent = { socket, state };
+    answered = false;
+}
+
+export function onVoiceStates({ voiceStates }: { voiceStates: { userId: string; }[]; }) {
+    const userId = UserStore.getCurrentUser()?.id;
+    if (voiceStates.some(state => state.userId === userId)) answered = true;
 }
 
 export function outgoing(fake: Fake, real: boolean, channelId: string | null) {
@@ -52,6 +59,12 @@ export function outgoing(fake: Fake, real: boolean, channelId: string | null) {
 function resend() {
     if (!lastSent) return;
     const { socket, state } = lastSent;
+
+    // Joining, switching or leaving is still on its way, so the store would name the old channel.
+    if (!answered) {
+        if (state.channelId && socket.isSessionEstablished()) socket.voiceStateUpdate(state);
+        return;
+    }
 
     try {
         // Where this device is now: a moderator can have moved it since, and a call that went on to another device

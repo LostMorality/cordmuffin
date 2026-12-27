@@ -9,7 +9,7 @@ import definePlugin from "@utils/types";
 import { useState } from "@webpack/common";
 
 import { Fake, FAKES, IconStyle, settings, SHOW } from "./settings";
-import { clearFakes, forgetAccount, outgoing, remember, toggleAll, toggleFake, useActiveFakes } from "./state";
+import { clearFakes, forgetAccount, onVoiceStates, outgoing, remember, toggleAll, toggleFake, useActiveFakes } from "./state";
 
 const LABELS: Record<Fake, string> = {
     mute: "Fake Mute",
@@ -114,7 +114,8 @@ export default definePlugin({
     },
 
     flux: {
-        LOGOUT: forgetAccount
+        LOGOUT: forgetAccount,
+        VOICE_STATE_UPDATES: onVoiceStates
     },
 
     remember,
