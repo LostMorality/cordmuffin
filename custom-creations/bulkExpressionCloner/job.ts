@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { GuildStore, showToast, useEffect, useReducer, UserStore } from "@webpack/common";
+import { GuildStore, showToast, StickersStore, useEffect, useReducer, UserStore } from "@webpack/common";
 
-import { AbortedError, createGuild, ErrorCodes, isAbortError, logger, parseHttpError, postEmoji, postSticker, prepareEmoji, prepareSticker, sleep, withRateLimit } from "./api";
+import { AbortedError, createGuild, ErrorCodes, fetchGuildStickers, isAbortError, logger, parseHttpError, postEmoji, postSticker, prepareEmoji, prepareSticker, sleep, withRateLimit } from "./api";
 import type { CloneOptions, DestinationChoice, Expression, ExpressionKind, JobState, LogStatus, SlotCounts } from "./types";
 import { freeSlots, getExistingNames, getGuildSlots, NEW_GUILD_SLOTS, sanitizeServerName, slotKindOf, uploadNameOf } from "./utils";
 
 const MAX_LOG_ENTRIES = 500;
-const CREATE_RETRIES = 3;
+const CREATED_CHECKS = 5;
 
 interface Destination {
     guildId: string;
@@ -118,7 +118,15 @@ export class CloneJob {
         const cleanName = sanitizeServerName(name) || "Expression Vault";
 
         this.log("info", `Creating server "${cleanName}"…`);
-        const guild = await this.request(() => createGuild(cleanName));
+        const before = new Set(Object.keys(GuildStore.getGuilds()));
+        const guild = await this.request(() => createGuild(cleanName)).catch(async e => {
+            const { status } = parseHttpError(e);
+            if (isAbortError(e) || (status != null && status < 500)) throw e;
+
+            const made = await this.findCreated(cleanName, before);
+            if (made) return made;
+            throw e;
+        });
 
         const dest: Destination = {
             guildId: guild.id,
@@ -131,6 +139,16 @@ export class CloneJob {
         this.addDestination(dest);
         this.log("info", `Created server "${guild.name}"`);
         return dest;
+    }
+
+    /** The server can exist even though the answer got lost. Asking again would make a second one. */
+    private async findCreated(name: string, before: Set<string>) {
+        for (let check = 0; check < CREATED_CHECKS; check++) {
+            await sleep(1000, this.controller.signal);
+            const made = Object.values(GuildStore.getGuilds())
+                .find(g => !before.has(g.id) && g.ownerId === this.userId && g.name === name);
+            if (made) return made;
+        }
     }
 
     private overflowName(index: number) {
@@ -147,26 +165,18 @@ export class CloneJob {
             return null;
 
         const index = this.overflowCreated + (this.target.mode === "create" ? 2 : 1);
-        for (let attempt = 1; ; attempt++) {
-            try {
-                const dest = await this.createDestination(this.overflowName(index));
-                this.overflowCreated++;
-                return dest;
-            } catch (e) {
-                if (isAbortError(e)) throw e;
+        try {
+            const dest = await this.createDestination(this.overflowName(index));
+            this.overflowCreated++;
+            return dest;
+        } catch (e) {
+            if (isAbortError(e)) throw e;
 
-                const { status, message } = parseHttpError(e);
-                if ((status == null || status >= 500) && attempt < CREATE_RETRIES) {
-                    await sleep(attempt * 2000, this.controller.signal);
-                    continue;
-                }
-
-                // Later items may still fit in the servers there already are.
-                logger.error("Couldn't create an extra server", e);
-                this.overflowStopped = true;
-                this.log("info", `No more extra servers: ${message}`);
-                return null;
-            }
+            // Later items may still fit in the servers there already are.
+            logger.error("Couldn't create an extra server", e);
+            this.overflowStopped = true;
+            this.log("info", `No more extra servers: ${parseHttpError(e).message}`);
+            return null;
         }
     }
 
@@ -244,12 +254,20 @@ export class CloneJob {
                 const guild = GuildStore.getGuild(this.target.guildId);
                 if (!guild) throw new Error("Destination server not found");
 
+                const slots = getGuildSlots(guild);
+                const names = getExistingNames(guild.id);
+                if (!StickersStore.getStickersByGuildId(guild.id) && this.items.some(i => i.kind === "sticker")) {
+                    const stickers = await this.request(() => fetchGuildStickers(guild.id));
+                    slots.sticker.used = stickers.length;
+                    names.sticker = new Set(stickers.map(s => s.name.toLowerCase()));
+                }
+
                 this.addDestination({
                     guildId: guild.id,
                     name: guild.name,
                     created: false,
-                    free: freeSlots(getGuildSlots(guild)),
-                    names: getExistingNames(guild.id)
+                    free: freeSlots(slots),
+                    names
                 });
             } else {
                 await this.createDestination(this.target.name);
@@ -330,7 +348,13 @@ export function cancelActiveJob() {
 export function useJobState(job: CloneJob | null) {
     const [, forceUpdate] = useReducer((x: number) => x + 1, 0);
 
-    useEffect(() => job?.subscribe(forceUpdate), [job]);
+    useEffect(() => {
+        if (!job) return;
+        const unsubscribe = job.subscribe(forceUpdate);
+        // It can have moved on between the render and now.
+        forceUpdate();
+        return unsubscribe;
+    }, [job]);
 
     return job?.state ?? null;
 }

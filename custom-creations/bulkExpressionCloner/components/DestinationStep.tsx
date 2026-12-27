@@ -108,6 +108,10 @@ export function DestinationStep({ needed, destination, setDestination, options, 
     const plan = free ? computePlan(needed, free, options) : null;
     const total = needed.static + needed.animated + needed.sticker;
 
+    const chooseNew = () => {
+        if (destination?.mode !== "create") setDestination({ mode: "create", name: options.overflowBaseName });
+    };
+
     return (
         <div className={cl("dest")}>
             <div className={cl("dest-list-wrap")}>
@@ -127,8 +131,8 @@ export function DestinationStep({ needed, destination, setDestination, options, 
                         tabIndex={0}
                         aria-checked={destination?.mode === "create"}
                         className={classes(cl("dest-row"), destination?.mode === "create" && cl("dest-row-active"))}
-                        onClick={() => destination?.mode !== "create" && setDestination({ mode: "create", name: options.overflowBaseName })}
-                        onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setDestination({ mode: "create", name: options.overflowBaseName }))}
+                        onClick={chooseNew}
+                        onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), chooseNew())}
                     >
                         <GuildIcon guild={null} fallback="plus" size={40} className={cl("dest-create-icon")} />
                         <div className={cl("dest-row-text")}>

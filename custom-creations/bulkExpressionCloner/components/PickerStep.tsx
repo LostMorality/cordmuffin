@@ -54,6 +54,8 @@ function CellImpl({ item, selected, handlers }: CellProps) {
             )}
             onMouseDown={e => handlers.onMouseDown(item, e)}
             onMouseEnter={() => handlers.onMouseEnter(item)}
+            // Screen readers click without a mouse press.
+            onClick={e => e.detail === 0 && !lottie && handlers.onToggle(item)}
             onKeyDown={e => {
                 if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
