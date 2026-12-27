@@ -595,6 +595,8 @@ Copy soundboard sounds from any server you're in, or Discord's own default sound
 
 Copies emojis and stickers into your servers in bulk, instead of one at a time.
 
+<img src="docs/bulk-expression-cloner.png" alt="The Clone Expressions window with five emojis picked" width="720">
+
 **How to use**
 1. Right click a server, or click its name at the top, and pick **Clone Expressions**.
 2. Choose what to copy. Click or drag to select, Shift+click for a range, or use **Select all**.
@@ -1219,6 +1221,8 @@ If you stream from a Windows HDR screen, viewers usually get a picture that's to
 **Connects to:** nothing new. It only changes the mute, deafen and camera flags Discord already sends when you're in a call.
 
 Look muted, deafened or on camera to everyone else while you still hear and talk.
+
+<img src="docs/smokescreen.png" alt="The three Smokescreen buttons next to Mute and Deafen, with ghost icons on top and mask icons below" width="560">
 
 **How to use**
 - Three buttons sit next to your real Mute and Deafen at the bottom left: **Fake Mute**, **Fake Deafen** and **Fake Camera**. A little ghost in the corner tells them apart from the real ones.
