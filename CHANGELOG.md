@@ -5,7 +5,7 @@ Newest changes come first, grouped under each date by plugin. The Cordmuffin Upd
 ## 2026-12-27
 
 ### New plugins
-- New plugin: Smokescreen. Look muted, deafened or on camera in a call while you still hear and talk. Its three switches are in the window that opens when you click your name. Off by default.
+- New plugin: Smokescreen. Look muted, deafened or on camera in a call while you still hear and talk. Its three buttons sit next to your real Mute and Deafen. Off by default.
 - New plugin: BulkExpressionCloner. Copies emojis and stickers from any of your servers into servers you manage, in bulk. Off by default.
 
 ## 2026-12-21

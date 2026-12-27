@@ -10,7 +10,28 @@ import { OptionType } from "@utils/types";
 export const FAKES = ["mute", "deafen", "camera"] as const;
 export type Fake = typeof FAKES[number];
 
+export const SHOW = {
+    mute: "showMute",
+    deafen: "showDeafen",
+    camera: "showCamera"
+} as const satisfies Record<Fake, string>;
+
 export const settings = definePluginSettings({
+    showMute: {
+        type: OptionType.BOOLEAN,
+        description: "Show the Fake Mute button.",
+        default: true
+    },
+    showDeafen: {
+        type: OptionType.BOOLEAN,
+        description: "Show the Fake Deafen button.",
+        default: true
+    },
+    showCamera: {
+        type: OptionType.BOOLEAN,
+        description: "Show the Fake Camera button.",
+        default: true
+    },
     keybind: {
         type: OptionType.BOOLEAN,
         description: "Ctrl+Shift+Q turns off everything you're faking, and turns the same ones back on when pressed again. Works while Discord is focused.",

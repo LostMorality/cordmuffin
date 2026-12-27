@@ -67,7 +67,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [OfficialCustomTypingIndicator](#officialcustomtypingindicator) ⚠ | Set Discord's own Nitro custom typing indicator from desktop. Phone users see it with no plugin. |
 | [Discrub Loader](#discrub-loader) ⚠ | Opens Discrub inside Discord to export, search and clean up your messages. |
 | [HDRStreamFix](#hdrstreamfix) | Makes streams from a Windows HDR screen look exactly like your screen. Tunes itself to each monitor. |
-| [Smokescreen](#smokescreen) ⚠ | Fake Mute, Fake Deafen and Fake Camera switches in your account window. You still hear and talk. |
+| [Smokescreen](#smokescreen) ⚠ | Fake Mute, Fake Deafen and Fake Camera buttons next to your real ones. You still hear and talk. |
 
 **Badges & quests**
 
@@ -1221,8 +1221,8 @@ If you stream from a Windows HDR screen, viewers usually get a picture that's to
 Look muted, deafened or on camera to everyone else while you still hear and talk.
 
 **How to use**
-1. Click your name at the bottom left.
-2. Flip **Fake Mute**, **Fake Deafen** or **Fake Camera**. Each one works on its own.
+- Three buttons sit next to your real Mute and Deafen at the bottom left: **Fake Mute**, **Fake Deafen** and **Fake Camera**. They wear a hat so you can tell them apart.
+- Click one to turn it on, and again to turn it off. Each one works on its own, and turns red while it's on.
 
 **What it does**
 - Works in server voice channels and in DM and group calls.
@@ -1233,6 +1233,7 @@ Look muted, deafened or on camera to everyone else while you still hear and talk
 <details>
 <summary><b>Settings</b></summary>
 
+- **Show Mute**, **Show Deafen** and **Show Camera** hide the buttons you don't use.
 - **Keybind** is the Ctrl+Shift+Q shortcut. It works while Discord is focused. On by default.
 
 </details>
