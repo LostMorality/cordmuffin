@@ -11,7 +11,6 @@ import type { CloneOptions, DestinationChoice, Expression, ExpressionKind, JobSt
 import { freeSlots, getExistingNames, getGuildSlots, NEW_GUILD_SLOTS, sanitizeServerName, slotKindOf, uploadNameOf } from "./utils";
 
 const MAX_LOG_ENTRIES = 500;
-const CREATED_CHECKS = 5;
 
 interface Destination {
     guildId: string;
@@ -118,14 +117,13 @@ export class CloneJob {
         const cleanName = sanitizeServerName(name) || "Expression Vault";
 
         this.log("info", `Creating server "${cleanName}"…`);
-        const before = new Set(Object.keys(GuildStore.getGuilds()));
-        const guild = await this.request(() => createGuild(cleanName)).catch(async e => {
+        const guild = await this.request(() => createGuild(cleanName)).catch(e => {
             const { status } = parseHttpError(e);
             if (isAbortError(e) || (status != null && status < 500)) throw e;
 
-            const made = await this.findCreated(cleanName, before);
-            if (made) return made;
-            throw e;
+            // It can exist even though the answer got lost, so asking again could make a second one.
+            logger.error("No clear answer about the new server", e);
+            throw new Error("Discord didn't confirm the new server. Check your server list before trying again");
         });
 
         const dest: Destination = {
@@ -139,16 +137,6 @@ export class CloneJob {
         this.addDestination(dest);
         this.log("info", `Created server "${guild.name}"`);
         return dest;
-    }
-
-    /** The server can exist even though the answer got lost. Asking again would make a second one. */
-    private async findCreated(name: string, before: Set<string>) {
-        for (let check = 0; check < CREATED_CHECKS; check++) {
-            await sleep(1000, this.controller.signal);
-            const made = Object.values(GuildStore.getGuilds())
-                .find(g => !before.has(g.id) && g.ownerId === this.userId && g.name === name);
-            if (made) return made;
-        }
     }
 
     private overflowName(index: number) {
