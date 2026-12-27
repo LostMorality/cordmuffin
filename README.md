@@ -28,6 +28,8 @@ Extra plugins for [Equicord](https://github.com/Equicord/Equicord), a mod for th
 
 | Plugin | Added | What it does |
 |---|---|---|
+| [Smokescreen](#smokescreen) | Dec 27 | Look muted, deafened or on camera in a call while you still hear and talk. |
+| [BulkExpressionCloner](#bulkexpressioncloner) | Dec 27 | Copies emojis and stickers from any of your servers into others in bulk. |
 | [HDRStreamFix](#hdrstreamfix) | Dec 5 | Makes streams from a Windows HDR screen look exactly like your screen: not too bright, washed out or oversaturated. |
 | [SoundboardCloner](#soundboardcloner) | Nov 22 | Copies soundboard sounds from any server into yours in bulk, or saves them to your PC. |
 | [Autocorrect](#autocorrect) | Nov 21 | Phone-style autocorrect: suggestions over the word you type, typos fixed when you press space. |
@@ -54,6 +56,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [Autocorrect](#autocorrect) | Phone-style autocorrect: suggestions over the word you type, typos fixed when you press space, Backspace undoes. |
 | [ShrinkUploads](#shrinkuploads) | Shrinks pictures, GIFs, videos and audio to fit your upload limit. Runs on your own computer. |
 | [SoundboardCloner](#soundboardcloner) | Copies soundboard sounds from any server into servers you manage, in bulk. Can also save them to your PC. |
+| [BulkExpressionCloner](#bulkexpressioncloner) | Copies emojis and stickers from any of your servers into servers you manage, in bulk. |
 | [ProfileImages](#profileimages) | One-click buttons to see profile pictures, banners and server icons full size. |
 | [PluginPresets](#pluginpresets) | Save which plugins are on as presets. Switch between them and share them. |
 | [CustomRPCShare](#customrpcshare) | Share your Rich Presence setups: export and import CustomRPC presets as a code or a .json file. |
@@ -64,6 +67,7 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [OfficialCustomTypingIndicator](#officialcustomtypingindicator) ⚠ | Set Discord's own Nitro custom typing indicator from desktop. Phone users see it with no plugin. |
 | [Discrub Loader](#discrub-loader) ⚠ | Opens Discrub inside Discord to export, search and clean up your messages. |
 | [HDRStreamFix](#hdrstreamfix) | Makes streams from a Windows HDR screen look exactly like your screen. Tunes itself to each monitor. |
+| [Smokescreen](#smokescreen) ⚠ | Fake Mute, Fake Deafen and Fake Camera switches in your account window. You still hear and talk. |
 
 **Badges & quests**
 
@@ -578,6 +582,50 @@ Copy soundboard sounds from any server you're in, or Discord's own default sound
 - Uploads wait 1.5 seconds between each other (setting **Upload Delay**). If Discord asks it to slow down, it waits and tries again.
 - You can close the window while it runs. Right-click any server and open **Clone Sounds** to see the progress or cancel.
 - Discord's limits: a sound can be at most 512 KB and 5.2 seconds. A server starts with 8 sound slots and gets more with boosts.
+
+</details>
+
+---
+
+### BulkExpressionCloner
+
+`bulkExpressionCloner` · Off by default
+
+**Connects to:** Discord only. It downloads emojis and stickers from Discord's servers and uploads the ones you pick.
+
+Copies emojis and stickers into your servers in bulk, instead of one at a time.
+
+**How to use**
+1. Right click a server, or click its name at the top, and pick **Clone Expressions**.
+2. Choose what to copy. Click or drag to select, Shift+click for a range, or use **Select all**.
+3. Pick a server you can add emojis to, or let it make a new one, and press **Start Cloning**.
+
+You can also right click a single emoji or sticker, in a message or in the picker, and use **Bulk Clone**.
+
+**What it does**
+- Picks from all of your servers in one window, with search and static and animated filters.
+- Shows the free slots in each server and tells you up front if something won't fit.
+- Skips anything whose name is already there.
+- Waits out Discord's rate limits by itself. Keeps going if you close the window.
+- Shows what was copied, skipped or failed, and why.
+
+<details>
+<summary><b>Settings</b></summary>
+
+- **Skip duplicates** leaves out names the server already has.
+- **Create servers when full** makes extra servers, up to a limit you set, once yours runs out of slots.
+- The wait between uploads and the name for new servers can be changed too.
+
+</details>
+
+<details>
+<summary><b>Things to know</b></summary>
+
+- You need the Create Expressions permission in the server you copy to.
+- Discord limits emoji uploads hard, so a big server can take a while.
+- Discord's own built-in stickers can't be copied.
+- If you lose permission, switch accounts or Discord asks for a captcha, the copy stops.
+- Only copy art you're allowed to use.
 
 </details>
 
@@ -1161,6 +1209,47 @@ If you stream from a Windows HDR screen, viewers usually get a picture that's to
 - To remove the plugin, turn it off and restart Discord first. That puts Discord's original file back; deleting the folder while it's on leaves the fix in place until Discord updates.
 
 </details>
+
+---
+
+### Smokescreen
+
+`smokescreen` · Off by default
+
+**Connects to:** nothing new. It only changes the mute, deafen and camera flags Discord already sends when you're in a call.
+
+Look muted, deafened or on camera to everyone else while you still hear and talk.
+
+**How to use**
+1. Click your name at the bottom left.
+2. Flip **Fake Mute**, **Fake Deafen** or **Fake Camera**. Each one works on its own.
+
+**What it does**
+- Works in server voice channels and in DM and group calls.
+- Your real mute, deafen and camera buttons keep working and are never changed.
+- Stays on when you switch channels. Turning a fake off, or turning the plugin off, puts your real state back right away.
+- Ctrl+Shift+Q turns off everything you're faking, and turns the same ones back on when pressed again.
+
+<details>
+<summary><b>Settings</b></summary>
+
+- **Keybind** is the Ctrl+Shift+Q shortcut. It works while Discord is focused. On by default.
+
+</details>
+
+<details>
+<summary><b>Things to know</b></summary>
+
+- ⚠ This tells Discord something that isn't true, which goes further than just using a mod.
+- Fake Camera shows you as on camera, but there's no picture behind it.
+- Discord turns your soundboard off while it thinks you're deafened, so it's off while Fake Deafen is on.
+- On a stage, only Fake Deafen does anything.
+- Fakes are off again after you restart Discord or switch accounts.
+- If you also use hyyven's FakeDeafen, turn it off. Both use Ctrl+Shift+Q.
+
+</details>
+
+The idea comes from [FakeDeafen by hyyven](https://github.com/hyyven/Vencord-FakeDeafen). Smokescreen is written from scratch.
 
 ---
 
