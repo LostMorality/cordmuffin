@@ -1221,7 +1221,7 @@ If you stream from a Windows HDR screen, viewers usually get a picture that's to
 Look muted, deafened or on camera to everyone else while you still hear and talk.
 
 **How to use**
-- Three buttons sit next to your real Mute and Deafen at the bottom left: **Fake Mute**, **Fake Deafen** and **Fake Camera**. They wear a hat so you can tell them apart.
+- Three buttons sit next to your real Mute and Deafen at the bottom left: **Fake Mute**, **Fake Deafen** and **Fake Camera**. A little ghost in the corner tells them apart from the real ones.
 - Click one to turn it on, and again to turn it off. Each one works on its own, and turns red while it's on.
 
 **What it does**
@@ -1233,6 +1233,7 @@ Look muted, deafened or on camera to everyone else while you still hear and talk
 <details>
 <summary><b>Settings</b></summary>
 
+- **Icon Style** switches the ghost to a mask.
 - **Show Mute**, **Show Deafen** and **Show Camera** hide the buttons you don't use.
 - **Keybind** is the Ctrl+Shift+Q shortcut. It works while Discord is focused. On by default.
 

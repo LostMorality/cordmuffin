@@ -16,7 +16,17 @@ export const SHOW = {
     camera: "showCamera"
 } as const satisfies Record<Fake, string>;
 
+export type IconStyle = "ghost" | "mask";
+
 export const settings = definePluginSettings({
+    iconStyle: {
+        type: OptionType.SELECT,
+        description: "The mark that tells the fake buttons apart from the real ones.",
+        options: [
+            { label: "Ghost", value: "ghost", default: true },
+            { label: "Mask", value: "mask" }
+        ]
+    },
     showMute: {
         type: OptionType.BOOLEAN,
         description: "Show the Fake Mute button.",
