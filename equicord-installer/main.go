@@ -493,6 +493,7 @@ func latestRef(repo, ref string) (string, error) {
 }
 
 var errBuildFailed = errors.New("building failed")
+var errOldLockfile = errors.New("the lockfile is out of date")
 
 var errRateLimited = errors.New("GitHub's hourly limit for lookups from your internet connection was reached. Try again in a few minutes")
 
@@ -1506,6 +1507,9 @@ func runStep(dir, nodeDir, sha string, args ...string) error {
 		select {
 		case err := <-finished:
 			if err != nil {
+				if strings.Contains(tail.lastLines(200), "OUTDATED_LOCKFILE") {
+					return fmt.Errorf("%w: %v\n%s", errOldLockfile, err, tail.lastLines(8))
+				}
 				return fmt.Errorf("%v\n%s", err, tail.lastLines(8))
 			}
 			return nil
@@ -1594,7 +1598,14 @@ func build(opts buildOptions) (buildResult, error) {
 	}
 
 	say("Installing Equicord's parts (the first time takes a few minutes)...")
-	if err := runStep(src, nodeDir, sha, "pnpm", "install", "--frozen-lockfile"); err != nil {
+	err = runStep(src, nodeDir, sha, "pnpm", "install", "--frozen-lockfile")
+	if errors.Is(err, errOldLockfile) {
+		// Equicord sometimes changes package.json without its lockfile. pnpm can bring the lockfile up to date itself.
+		fmt.Println()
+		say("Equicord's list of parts is a little out of date, so it's being refreshed...")
+		err = runStep(src, nodeDir, sha, "pnpm", "install", "--no-frozen-lockfile")
+	}
+	if err != nil {
 		return res, fmt.Errorf("installing Equicord's parts failed: %w", err)
 	}
 	fmt.Println()
