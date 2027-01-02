@@ -2,6 +2,11 @@
 
 Newest changes come first, grouped under each date by plugin. The Cordmuffin Updater page in Discord shows the lines that are new for you. Lines under a plugin's heading only show for people who have that plugin.
 
+## 2027-01-01
+
+### Removed
+- OfficialCustomTypingIndicator is gone. Discord now has its own Typing Indicator page in the desktop settings. If you have the plugin, you can delete its folder. The style you picked stays on your account.
+
 ## 2026-12-27
 
 ### Installer
