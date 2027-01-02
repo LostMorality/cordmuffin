@@ -64,7 +64,6 @@ Each plugin is a folder in [`custom-creations`](custom-creations). You'll find t
 | [HideClientBadges](#hideclientbadges) | Hides client mod badges. Profiles only show Discord's own. |
 | [BadgeTierViewer](#badgetierviewer) | Click any tier in Your Badges to see it in the big preview, locked or as it looks once unlocked. |
 | [TranslateItAll](#translateitall) | Translates messages with Google or Yandex Translate. No API key needed. |
-| [OfficialCustomTypingIndicator](#officialcustomtypingindicator) ⚠ | Set Discord's own Nitro custom typing indicator from desktop. Phone users see it with no plugin. |
 | [Discrub Loader](#discrub-loader) ⚠ | Opens Discrub inside Discord to export, search and clean up your messages. |
 | [HDRStreamFix](#hdrstreamfix) | Makes streams from a Windows HDR screen look exactly like your screen. Tunes itself to each monitor. |
 | [Smokescreen](#smokescreen) ⚠ | Fake Mute, Fake Deafen and Fake Camera buttons next to your real ones. You still hear and talk. |
@@ -1025,64 +1024,6 @@ Translate+ (by Prince527, based on Vencord's Translate) as a userplugin. It adds
 - translate.yandex.net: only with **Use Yandex Translate** on.
 - aiapi.serversmp.xyz: the Toki Pona translation service Translate+ uses, for Toki Pona and Sitelen Pona messages.
 - raw.githubusercontent.com: the Sitelen Pona and Shavian word lists from Translate+'s repo. No message text is sent here.
-
-</details>
-
----
-
-### OfficialCustomTypingIndicator
-
-`officialCustomTypingIndicator` · Off by default
-
-**Connects to:** nothing new. It only talks to Discord, through Discord's own connection.
-
-Lets you set Discord's own [Custom Typing Indicator](https://support.discord.com/hc/en-us/articles/42962943077271-Custom-Typing-Indicator-FAQ) from desktop. This is a real Discord Nitro perk, not something the plugin made up, and so far Discord only lets you set it up in the phone app.
-
-<img src="docs/custom-typing-indicator.gif" alt="The typing bar showing three emoji waving and 'Muffin is yapping…'" width="376">
-
-**What it does**
-- Swaps "is typing…" for 3 emoji, an animation and a word like "is yapping…".
-- Adds an editor to the plugin's settings: pick 3 emoji, an animation (None, Pulse, Ring or Wave) and a word, then click **Apply**.
-- Your style is saved on your Discord account, the same as setting it on your phone.
-- **Everyone on an up-to-date Discord phone app sees your style, no plugin needed.** Discord shows it to them itself.
-- Discord is starting to draw these styles on desktop too, turning it on for some people at a time. Until yours has it, the plugin draws other people's styles for you.
-- Where Discord already draws a style itself, the plugin steps aside so you never see it twice.
-- Turn **Show Others** off for plain dots everywhere, even where Discord draws styles itself.
-- The word shows in your Discord language.
-
-> [!CAUTION]
-> **Use at your own risk.** So far Discord only accepts this setting from its phone app, so on that one save the plugin says the request comes from the Android app. That's spoofing, which is against Discord's rules. Nothing else you do in Discord is changed. Discord's desktop app has started getting its own save code, so this may not be needed once Discord ships its own desktop editor.
-
-<details>
-<summary><b>How to use it</b></summary>
-
-<img src="docs/custom-typing-indicator-editor.png" alt="The editor with emoji slots, emoji search, animation and word choices" width="460">
-
-- Your first emoji pick fills all 3 slots, like on the phone.
-- To swap one, click a slot and pick another emoji.
-- Search emoji by name (`thumbs_up`, `+1`) or type an emoji in.
-- The preview at the top shows how others see you.
-- You never see your own style while you type. Discord doesn't show you your own typing.
-- **Surprise me** picks a random combo.
-- **Reset** undoes what you haven't applied.
-- **Remove** puts the normal dots back.
-- Discord sometimes asks for a captcha when you save. Solve it and the save goes through.
-- Saving a lot in a short time makes the captcha show up more often.
-
-</details>
-
-<details>
-<summary><b>What you need and who sees it</b></summary>
-
-- **Full Nitro.** Nitro Basic isn't enough, and Discord won't save it without Nitro.
-- **Your account in Discord's rollout.** Discord says every Nitro user gets it within a few weeks.
-- If your phone app shows **Settings → App Settings → Typing Indicator**, you're in.
-- It only shows when you're the only one typing. With two or more people typing, everyone goes back to "is typing…".
-- In a server with **Use External Emoji** turned off, people there see the normal dots instead of emoji from other servers. They still see your word.
-- Discord's FAQ lists 7 words: yapping, venting, oversharing, barking, babbling, daydreaming, meowing.
-- Discord's code has 5 more that aren't announced yet: purring, chirping, keysmashing, thinking, squeaking. Some phones may not show those.
-- **Surprise me** only uses the announced words.
-- If saving says **"Discord didn't save it"** while you have full Nitro, Discord may want a newer app version than the plugin sends. [Message me on Discord](#contact) so I can bump it.
 
 </details>
 
